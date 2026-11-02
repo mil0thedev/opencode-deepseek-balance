@@ -280,7 +280,7 @@ export const start = context => {
         _$setProp(_el$7, "flexDirection", "row");
         _$setProp(_el$7, "gap", 1);
         _$setProp(_el$7, "flexShrink", 0);
-        _$insertNode(_el$8, _$createTextNode(`DeepSeek`));
+        _$insertNode(_el$8, _$createTextNode(`Balance`));
         _$setProp(_el$8, "width", 10);
         _$insert(_el$0, balanceText);
         _$insertNode(_el$1, _el$10);

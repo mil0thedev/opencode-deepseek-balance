@@ -280,7 +280,7 @@ export const start = (context: Context) => {
           </box>
           <box flexDirection="row" gap={1} flexShrink={0}>
             <text fg={theme.text.muted} width={LABEL_WIDTH}>
-              DeepSeek
+              Balance
             </text>
             <text fg={balanceColor()}>{balanceText()}</text>
           </box>

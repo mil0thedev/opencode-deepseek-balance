@@ -3,8 +3,8 @@
 Documento de trabajo de `opencode-deepseek-balance`. La visión es pasar de un widget de saldo a un **centro de control de gasto DeepSeek**: saldo, tendencia, gasto por sesión, presupuesto, feriados y alertas.
 
 - Baseline: `0.3.0`.
-- Entrega actual: `0.4.0`.
-- Alcance de esta entrega: migración a OpenCode V2 única, empaquetado y documentación.
+- Entrega actual: `0.4.1`.
+- Alcance de esta entrega: corrección de copy en el sidebar sobre la migración a V2 única.
 - Las features de producto quedan documentadas y marcadas como pendientes.
 - Leyenda: `[x]` implementado, `[ ]` pendiente.
 

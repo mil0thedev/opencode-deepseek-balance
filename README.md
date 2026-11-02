@@ -25,8 +25,8 @@ The pricing row follows DeepSeek's UTC billing windows: `01:00–04:00` and `06:
 ## Preview
 
 ```text
-DeepSeek Usage 0.4.0
-DeepSeek   $9.98
+DeepSeek Usage 0.4.1
+Balance    $9.98
 Off-peak   50% off
 → Peak     3h 03m · 21:30
 ```
