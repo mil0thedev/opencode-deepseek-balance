@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner.en.webp" alt="opencode-deepseek-balance: DeepSeek balance and peak/off-peak pricing in the OpenCode sidebar" width="100%">
+  <img src="assets/banner050.en.webp" alt="opencode-deepseek-balance: DeepSeek balance and peak/off-peak pricing in the OpenCode sidebar" width="100%">
 </p>
 
 <p align="center">

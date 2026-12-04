@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner.es.webp" alt="opencode-deepseek-balance: saldo de DeepSeek y tarifa pico/valle en la barra lateral de OpenCode" width="100%">
+  <img src="assets/banner050.es.webp" alt="opencode-deepseek-balance: saldo de DeepSeek y tarifa pico/valle en la barra lateral de OpenCode" width="100%">
 </p>
 
 <p align="center">
