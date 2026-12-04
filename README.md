@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner.en.webp" alt="opencode-deepseek-balance: DeepSeek balance and peak/off-peak pricing in the OpenCode sidebar" width="100%">
+  <img src="assets/banner050.en.webp" alt="opencode-deepseek-balance: DeepSeek balance and peak/off-peak pricing in the OpenCode sidebar" width="100%">
 </p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square"></a>
-  <a href="https://opencode.ai"><img alt="OpenCode >= 1.19" src="https://img.shields.io/badge/opencode-%E2%89%A51.19-111111?style=flat-square"></a>
+  <a href="https://opencode.ai"><img alt="OpenCode 2.x" src="https://img.shields.io/badge/opencode-2.x-111111?style=flat-square"></a>
   <a href="https://www.npmjs.com/package/opencode-deepseek-balance"><img alt="npm" src="https://img.shields.io/npm/v/opencode-deepseek-balance?style=flat-square"></a>
 </p>
 
@@ -25,13 +25,25 @@ The pricing row follows DeepSeek's UTC billing windows: `01:00–04:00` and `06:
 ## Preview
 
 ```text
-DeepSeek Usage 0.3.0
-DeepSeek   $9.98
+‹ DeepSeek Usage › 0.5.0
+Balance    $9.98
 Off-peak   50% off
 → Peak     3h 03m · 21:30
 ```
 
 The `Peak` / `Off-peak` / `Holiday` row shows the current billing window and its rate. The `→` row shows the next window, how long is left until it changes, and the local time of that change in 24-hour format.
+
+Click either arrow in the header or press **Alt+U** to switch between DeepSeek and **Codex Usage** without changing your active model:
+
+```text
+‹ Codex Usage › 0.5.0
+5 Hours ▪▪▪▪▪▪▪▫▫▫ 70% left
+Weekly  ▪▪▪▪▫▫▫▫▫▫ 40% left
+Reset   2h 14m · 3d 5h
+→ Next  16:30  · Sun 19:16
+```
+
+`Reset` shows the countdowns; `→ Next` shows the local reset times, with the weekday when the reset is not today. The five-hour window is on the left and the weekly window is on the right. A dash marks a missing time.
 
 ## Features
 
@@ -47,11 +59,15 @@ The `Peak` / `Off-peak` / `Holiday` row shows the current billing window and its
 
 ## Install
 
+Requires OpenCode 2.x. OpenCode 1.x is not supported; install `opencode-deepseek-balance@0.3.0` if you still run 1.x.
+
 ```bash
-opencode plugin opencode-deepseek-balance
+opencode plugin add opencode-deepseek-balance
 ```
 
-Add `-g` to use the global config instead of the current project. Restart OpenCode after the command updates `tui.json`.
+This adds the package to your global OpenCode configuration, and OpenCode loads its TUI entrypoint automatically. Run `/reload` if the sidebar does not update.
+
+If you keep TUI-only plugins in `~/.config/opencode/cli.json`, add `"opencode-deepseek-balance"` to its `plugins` array instead. Do not add it to both the server configuration and `cli.json`, or the block appears twice.
 
 > [!TIP]
 > The process is the same on macOS, Linux, and Windows.
@@ -59,7 +75,13 @@ Add `-g` to use the global config instead of the current project. Restart OpenCo
 Make sure DeepSeek is already configured in OpenCode (`opencode auth login`) or export `DEEPSEEK_API_KEY` before starting OpenCode.
 
 > [!IMPORTANT]
-> Your API key stays local. The plugin sends it only to `api.deepseek.com` over HTTPS, never logs or displays it, and makes no third-party requests.
+> The plugin sends your DeepSeek API key only to `api.deepseek.com` over HTTPS and never logs or displays it.
+
+### Optional: Codex usage
+
+Install the [Codex CLI](https://developers.openai.com/codex/cli/) on the machine running the OpenCode terminal, then run `codex login` and sign in with ChatGPT. The widget reports the quota for the account signed in to Codex CLI, not the account connected to OpenCode. An OpenAI API key does not provide subscription quota.
+
+The first switch to Codex reads usage through the local [Codex App Server](https://developers.openai.com/codex/app-server/), started on demand via standard input/output. The plugin does not read or store Codex credentials. It reuses the result briefly, refreshes while the Codex view is selected, and shows only the 5-hour and weekly windows reported by Codex. If Codex is unavailable, the DeepSeek widget keeps working.
 
 ## Holiday calendar
 
@@ -75,7 +97,7 @@ If the calendar warning appears, update the plugin to get the latest dates. The 
 
 | Symptom | What to check |
 |---|---|
-| The block does not appear | Restart OpenCode and confirm the path registered in `tui.json`. |
+| The block does not appear | Confirm the package is in `opencode.json` or `cli.json`, then run `/reload`. |
 | `checking…` | The first balance request is still pending; wait a few seconds. |
 | `no key` | DeepSeek is not configured in OpenCode and `DEEPSEEK_API_KEY` is not set. |
 | `invalid key` | The saved key was rejected. Run `opencode auth login` again or replace `DEEPSEEK_API_KEY`. |
@@ -87,7 +109,7 @@ If the calendar warning appears, update the plugin to get the latest dates. The 
 | `Holiday*` or `holiday dates provisional` | The 2027 calendar is provisional; update the plugin after the official schedule is published. |
 | `holiday calendar outdated` | The calendar has no data for the current year. Update the plugin. |
 | The balance does not update immediately | The normal refresh is every 60 seconds; `session.idle` also requests one. |
-| Two identical blocks appear | The plugin is registered in both the global and project `tui.json`; keep it in one scope. |
+| Two identical blocks appear | The plugin is registered in both `opencode.json` and `cli.json`; keep it in one place. |
 
 ## Roadmap
 

@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
-import type { TuiPluginApi, TuiPluginModule } from "@opencode-ai/plugin/tui"
-import { createSignal } from "solid-js"
+import { Plugin } from "@opencode/plugin/tui"
+import type { Context } from "@opencode/plugin/tui/context"
+import { For, createSignal } from "solid-js"
 import {
   BalanceError,
   fetchBalance,
@@ -12,6 +13,7 @@ import {
   type BalanceCache,
   type BalanceErrorKind,
 } from "./balance.js"
+import { readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
 import {
   billingState,
   countdown,
@@ -26,14 +28,23 @@ import { readPluginVersion } from "./version.js"
 const REFRESH_MS = 60_000
 const REFRESH_JITTER_MS = 5_000
 const CLOCK_MS = 30_000
-const CACHE_KEY = "opencode-deepseek-balance.balance"
+const CODEX_REFRESH_MS = 60_000
+const STORAGE_KEY = "balance"
 const LABEL_WIDTH = 10
+const CODEX_LABEL_WIDTH = 7
+const CODEX_BAR_WIDTH = 10
+const CODEX_GAP = 1
+const SWITCH_VIEW_COMMAND = "deepseek-balance.switch-view"
 
 type ViewState =
   | { status: "loading" }
   | { status: "ready"; balance: Balance; updatedAt: number }
   | { status: "stale"; balance: Balance; updatedAt: number; error?: BalanceError }
   | { status: "error"; error: BalanceError }
+
+type CacheStore = {
+  cache: BalanceCache | null
+}
 
 function formatAge(updatedAt: number, now: Date): string {
   const seconds = Math.max(0, Math.floor((now.getTime() - updatedAt) / 1_000))
@@ -61,26 +72,134 @@ function errorLabel(error: BalanceError): string {
   return labels[error.kind]
 }
 
-const tui = async (api: TuiPluginApi) => {
-  const version = readPluginVersion()
-  let cached: unknown
-  try {
-    cached = api.kv.get<unknown>(CACHE_KEY)
-  } catch {
-    cached = undefined
+function quotaBar(window: CodexWindow): string {
+  const filled = Math.round(window.remainingPercent * CODEX_BAR_WIDTH / 100)
+  return `${"▪".repeat(filled)}${"▫".repeat(CODEX_BAR_WIDTH - filled)}`
+}
+
+function quotaReset(window: CodexWindow | undefined, now: Date) {
+  if (window?.resetsAt === undefined) return
+  const reset = new Date(window.resetsAt * 1_000)
+  if (reset <= now) return { remaining: "passed", next: undefined }
+  return { remaining: countdown(reset, now), next: formatChangeTime(reset, now, { locale: "en-GB" }) }
+}
+
+function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Context["theme"] }) {
+  const windows = () => props.usage?.status === "ready" ? props.usage.windows : []
+  const resetRows = () => {
+    const quota = windows()
+    const now = props.now
+    const hourly = quotaReset(quota.find((window) => window.label === "5h"), now)
+    const weekly = quotaReset(quota.find((window) => window.label === "Weekly"), now)
+    if (!hourly && !weekly) return []
+    const { warning, success } = props.theme.text.feedback
+    const rows = [{
+      label: "Reset", left: hourly?.remaining ?? "—", right: weekly?.remaining ?? "—", color: warning.base,
+    }]
+    if (hourly?.next || weekly?.next) {
+      rows.push({
+        label: "→ Next", left: hourly?.next ?? "—", right: weekly?.next ?? "—", color: success.base,
+      })
+    }
+    const width = Math.max(...rows.map((row) => row.left.length))
+    return rows.map(({ label, left, right, color }) => ({ label, detail: `${left.padEnd(width)} · ${right}`, color }))
   }
+  const status = () => {
+    switch (props.usage?.status) {
+      case "missing": return "Install Codex CLI"
+      case "login": return "Sign in: codex login"
+      case "ready": return "No 5h or weekly quota"
+      case undefined: return "Checking quota…"
+      default: return "Quota unavailable"
+    }
+  }
+  return (
+    <>
+      <For each={windows()} fallback={<text fg={props.theme.text.muted}>{status()}</text>}>
+        {(window) => (
+          <box flexDirection="row" gap={CODEX_GAP} flexShrink={0}>
+            <text fg={props.theme.text.muted} width={CODEX_LABEL_WIDTH} flexShrink={0}>
+              {window.label === "5h" ? "5 Hours" : window.label}
+            </text>
+            <text fg={props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0}>
+              {quotaBar(window)}
+            </text>
+            <text fg={props.theme.text.feedback.info.base}>{window.remainingPercent}% left</text>
+          </box>
+        )}
+      </For>
+      <For each={resetRows()}>
+        {(row) => (
+          <box flexDirection="row" gap={CODEX_GAP} flexShrink={0}>
+            <text fg={row.color} width={CODEX_LABEL_WIDTH} flexShrink={0}>
+              {row.label}
+            </text>
+            <text fg={props.theme.text.muted}>{row.detail}</text>
+          </box>
+        )}
+      </For>
+    </>
+  )
+}
+
+/**
+ * Starts the sidebar widget. Only the TUI entrypoint calls this function; the
+ * server entrypoint stays a no-op and never imports this module statically.
+ */
+export const start = (context: Context, readUsage = readCodexUsage) => {
+  const version = readPluginVersion()
+  const [stored, updateStored] = context.storage.store<CacheStore>(STORAGE_KEY, {
+    initial: { cache: null },
+  })
+  const cached = stored.cache
   const initial: ViewState = isBalanceCache(cached)
     ? { status: "stale", balance: cached.balance, updatedAt: cached.updatedAt }
     : { status: "loading" }
 
   const [state, setState] = createSignal<ViewState>(initial)
   const [now, setNow] = createSignal(new Date())
+  const [codexView, setCodexView] = createSignal(false)
+  const [usage, setUsage] = createSignal<CodexUsage>()
+  let quotaController: AbortController | undefined
+  let quotaExpiresAt = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let clockTimer: ReturnType<typeof setTimeout> | undefined
   let controller: AbortController | undefined
   let inFlight: Promise<BalanceError | undefined> | undefined
   let attempt = 0
+
+  const refreshQuota = async () => {
+    if (disposed || !codexView() || quotaController || Date.now() < quotaExpiresAt) return
+    const controller = new AbortController()
+    quotaController = controller
+    try {
+      const result = await readUsage({ signal: controller.signal })
+      if (!disposed && result.status !== "aborted") setUsage(result)
+    } catch {
+      if (!disposed) setUsage({ status: "unavailable" })
+    } finally {
+      quotaExpiresAt = Date.now() + CODEX_REFRESH_MS
+      quotaController = undefined
+    }
+  }
+
+  const switchView = () => {
+    if (disposed) return
+    setCodexView((previous) => !previous)
+    void refreshQuota()
+  }
+
+  context.keymap.layer(() => ({
+    bindings: [SWITCH_VIEW_COMMAND],
+    commands: [{
+      id: SWITCH_VIEW_COMMAND,
+      title: "Switch usage view",
+      bind: "alt+u",
+      palette: true,
+      run: switchView,
+    }],
+  }))
 
   const setFailure = (error: BalanceError) => {
     setState((previous) => {
@@ -115,11 +234,11 @@ const tui = async (api: TuiPluginApi) => {
         const updatedAt = Date.now()
         setState({ status: "ready", balance, updatedAt })
         const cache: BalanceCache = { balance, updatedAt }
-        try {
-          api.kv.set(CACHE_KEY, cache)
-        } catch {
+        void updateStored((draft) => {
+          draft.cache = cache
+        }).catch(() => {
           // The cache is an optimization; a write failure must not hide a valid balance.
-        }
+        })
         return
       } catch (error) {
         const balanceError =
@@ -180,6 +299,7 @@ const tui = async (api: TuiPluginApi) => {
     if (disposed) return
     const current = new Date()
     setNow(current)
+    void refreshQuota()
     const change = nextPeakChange(current)
     const untilChange = change ? change.getTime() - current.getTime() : CLOCK_MS
     const delay = Math.max(250, Math.min(CLOCK_MS, untilChange + 100))
@@ -188,132 +308,155 @@ const tui = async (api: TuiPluginApi) => {
 
   void runRefresh()
   clockTimer = setTimeout(tick, CLOCK_MS)
-  const offIdle = api.event.on("session.idle", () => void runRefresh())
+  const offIdle = context.data.on("session.idle", () => void runRefresh())
 
-  api.lifecycle.onDispose(() => {
+  const unregister = context.ui.slot({
+    append: "sidebar.footer",
+    render: () => {
+      const theme = context.theme
+
+      const statusColor = () => {
+        const current = state()
+        if (current.status === "error") return theme.text.feedback.error.base
+        if (current.status === "stale" && current.error) return theme.text.feedback.warning.base
+        return theme.text.muted
+      }
+
+      const statusText = () => {
+        const current = state()
+        if (current.status === "loading") return "checking…"
+        if (current.status === "error") return "retrying"
+        const age = formatAge(current.updatedAt, now())
+        if (current.status === "stale") {
+          return current.error ? `${errorLabel(current.error)} · ${age}` : `cached · ${age}`
+        }
+        return version ? `${version}` : `updated ${age}`
+      }
+
+      const balanceText = () => {
+        const current = state()
+        if (current.status === "loading") return "…"
+        if (current.status === "error") return errorLabel(current.error)
+        if (!current.balance.isAvailable) return "insufficient"
+        const entry = primaryEntry(current.balance)
+        return entry ? formatMoney(entry.total, entry.currency) : "n/a"
+      }
+
+      const balanceColor = () => {
+        const current = state()
+        if (current.status === "loading") return theme.text.muted
+        if (current.status === "error") return theme.text.feedback.error.base
+        if (!current.balance.isAvailable) return theme.text.feedback.error.base
+        if (current.status === "stale") return theme.text.feedback.warning.base
+        return theme.text.feedback.success.base
+      }
+
+      const billing = () => billingState(now())
+      const holiday = () => holidayFor(now())
+      const peakLabel = () => {
+        if (billing() === "peak") return "Peak"
+        if (billing() === "holiday") return holiday()?.provisional ? "Holiday*" : "Holiday"
+        return "Off-peak"
+      }
+      const peakColor = () =>
+        billing() === "peak" ? theme.text.feedback.warning.base : theme.text.feedback.success.base
+      const price = () => {
+        const mode = billing()
+        return mode === "peak" ? "2× rate" : mode === "holiday" ? "off-peak all day" : "50% off"
+      }
+      const next = () => {
+        const change = nextPeakChange(now())
+        if (!change) return undefined
+        const peak = billingState(change) === "peak"
+        return {
+          label: peak ? "→ Peak" : "→ Off-peak",
+          color: peak ? theme.text.feedback.warning.base : theme.text.feedback.success.base,
+          detail: `${countdown(change, now())} · ${formatChangeTime(change, now())}`,
+        }
+      }
+      const calendarNote = () => {
+        const status = holidayCalendarStatus(now())
+        if (status === "missing") return "holiday calendar outdated"
+        if (status === "provisional" && billing() === "holiday") return "holiday dates provisional"
+        return undefined
+      }
+
+      const deepSeekRows = () => (
+        <>
+          <box flexDirection="row" gap={1} flexShrink={0}>
+            <text fg={theme.text.muted} width={LABEL_WIDTH}>
+              Balance
+            </text>
+            <text fg={balanceColor()}>{balanceText()}</text>
+          </box>
+          <box flexDirection="row" gap={1} flexShrink={0}>
+            <text fg={peakColor()} width={LABEL_WIDTH}>
+              {peakLabel()}
+            </text>
+            <text fg={theme.text.muted}>{price()}</text>
+          </box>
+          {(() => {
+            const change = next()
+            if (!change) return null
+            return (
+              <box flexDirection="row" gap={1} flexShrink={0}>
+                <text fg={change.color} width={LABEL_WIDTH}>
+                  {change.label}
+                </text>
+                <text fg={theme.text.muted}>{change.detail}</text>
+              </box>
+            )
+          })()}
+          {calendarNote() ? (
+            <text fg={theme.text.feedback.warning.base} opacity={0.8}>
+              {calendarNote()}
+            </text>
+          ) : null}
+        </>
+      )
+
+      const arrow = (label: string) => (
+        <text
+          fg="#ffffff"
+          selectable={false}
+          onMouseUp={(event) => { if (event.button === 0) switchView() }}
+        >
+          {label}
+        </text>
+      )
+
+      return (
+        <box flexDirection="column" flexShrink={0}>
+          <box flexDirection="row" gap={1} flexShrink={0}>
+            {arrow("‹")}
+            <text fg={theme.text.base}>
+              <strong>{codexView() ? "Codex Usage" : "DeepSeek Usage"}</strong>
+            </text>
+            {arrow("›")}
+            {!codexView() || version ? (
+              <text fg={codexView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
+                {codexView() ? version : statusText()}
+              </text>
+            ) : null}
+          </box>
+          {codexView() ? <CodexQuota usage={usage()} now={now()} theme={theme} /> : deepSeekRows()}
+        </box>
+      )
+    },
+  })
+
+  return () => {
     disposed = true
     if (timer) clearTimeout(timer)
     if (clockTimer) clearTimeout(clockTimer)
     controller?.abort()
+    quotaController?.abort()
     offIdle()
-  })
-
-  api.slots.register({
-    order: 95,
-    slots: {
-      sidebar_footer() {
-        const statusColor = () => {
-          const current = state()
-          if (current.status === "error") return api.theme.current.error
-          if (current.status === "stale" && current.error) return api.theme.current.warning
-          return api.theme.current.textMuted
-        }
-
-        const statusText = () => {
-          const current = state()
-          if (current.status === "loading") return "checking…"
-          if (current.status === "error") return "retrying"
-          const age = formatAge(current.updatedAt, now())
-          if (current.status === "stale") {
-            return current.error ? `${errorLabel(current.error)} · ${age}` : `cached · ${age}`
-          }
-          return version ? `${version}` : `updated ${age}`
-        }
-
-        const balanceText = () => {
-          const current = state()
-          if (current.status === "loading") return "…"
-          if (current.status === "error") return errorLabel(current.error)
-          if (!current.balance.isAvailable) return "insufficient"
-          const entry = primaryEntry(current.balance)
-          return entry ? formatMoney(entry.total, entry.currency) : "n/a"
-        }
-
-        const balanceColor = () => {
-          const current = state()
-          if (current.status === "loading") return api.theme.current.textMuted
-          if (current.status === "error") return api.theme.current.error
-          if (!current.balance.isAvailable) return api.theme.current.error
-          if (current.status === "stale") return api.theme.current.warning
-          return api.theme.current.success
-        }
-
-        const billing = () => billingState(now())
-        const holiday = () => holidayFor(now())
-        const peakLabel = () => {
-          if (billing() === "peak") return "Peak"
-          if (billing() === "holiday") return holiday()?.provisional ? "Holiday*" : "Holiday"
-          return "Off-peak"
-        }
-        const peakColor = () => billing() === "peak" ? api.theme.current.warning : api.theme.current.success
-        const price = () => {
-          const mode = billing()
-          return mode === "peak" ? "2× rate" : mode === "holiday" ? "off-peak all day" : "50% off"
-        }
-        const next = () => {
-          const change = nextPeakChange(now())
-          if (!change) return undefined
-          const peak = billingState(change) === "peak"
-          return {
-            label: peak ? "→ Peak" : "→ Off-peak",
-            color: peak ? api.theme.current.warning : api.theme.current.success,
-            detail: `${countdown(change, now())} · ${formatChangeTime(change, now())}`,
-          }
-        }
-        const calendarNote = () => {
-          const status = holidayCalendarStatus(now())
-          if (status === "missing") return "holiday calendar outdated"
-          if (status === "provisional" && billing() === "holiday") return "holiday dates provisional"
-          return undefined
-        }
-
-        return (
-          <box flexDirection="column" flexShrink={0}>
-            <box flexDirection="row" gap={1} flexShrink={0}>
-              <text fg={api.theme.current.text}>
-                <strong>DeepSeek Usage</strong>
-              </text>
-              <text fg={statusColor()} opacity={0.7} selectable={false}>
-                {statusText()}
-              </text>
-            </box>
-            <box flexDirection="row" gap={1} flexShrink={0}>
-              <text fg={api.theme.current.textMuted} width={LABEL_WIDTH}>
-                DeepSeek
-              </text>
-              <text fg={balanceColor()}>{balanceText()}</text>
-            </box>
-            <box flexDirection="row" gap={1} flexShrink={0}>
-              <text fg={peakColor()} width={LABEL_WIDTH}>
-                {peakLabel()}
-              </text>
-              <text fg={api.theme.current.textMuted}>{price()}</text>
-            </box>
-            {(() => {
-              const change = next()
-              if (!change) return null
-              return (
-                <box flexDirection="row" gap={1} flexShrink={0}>
-                  <text fg={change.color} width={LABEL_WIDTH}>
-                    {change.label}
-                  </text>
-                  <text fg={api.theme.current.textMuted}>{change.detail}</text>
-                </box>
-              )
-            })()}
-            {calendarNote() ? (
-              <text fg={api.theme.current.warning} opacity={0.8}>
-                {calendarNote()}
-              </text>
-            ) : null}
-          </box>
-        )
-      },
-    },
-  })
+    unregister()
+  }
 }
 
-export default {
+export default Plugin.define({
   id: "deepseek-balance",
-  tui,
-} satisfies TuiPluginModule
+  setup: (context) => start(context),
+})
