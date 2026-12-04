@@ -25,13 +25,25 @@ The pricing row follows DeepSeek's UTC billing windows: `01:00–04:00` and `06:
 ## Preview
 
 ```text
-DeepSeek Usage 0.4.1
+‹ DeepSeek Usage › 0.5.0
 Balance    $9.98
 Off-peak   50% off
 → Peak     3h 03m · 21:30
 ```
 
 The `Peak` / `Off-peak` / `Holiday` row shows the current billing window and its rate. The `→` row shows the next window, how long is left until it changes, and the local time of that change in 24-hour format.
+
+Click either arrow in the header or press **Alt+U** to switch between DeepSeek and **Codex Usage** without changing your active model:
+
+```text
+‹ Codex Usage › 0.5.0
+5 Hours ▪▪▪▪▪▪▪▫▫▫ 70% left
+Weekly  ▪▪▪▪▫▫▫▫▫▫ 40% left
+Reset   2h 14m · 3d 5h
+→ Next  16:30  · Sun 19:16
+```
+
+`Reset` shows the countdowns; `→ Next` shows the local reset times, with the weekday when the reset is not today. The five-hour window is on the left and the weekly window is on the right. A dash marks a missing time.
 
 ## Features
 
@@ -63,7 +75,13 @@ If you keep TUI-only plugins in `~/.config/opencode/cli.json`, add `"opencode-de
 Make sure DeepSeek is already configured in OpenCode (`opencode auth login`) or export `DEEPSEEK_API_KEY` before starting OpenCode.
 
 > [!IMPORTANT]
-> Your API key stays local. The plugin sends it only to `api.deepseek.com` over HTTPS, never logs or displays it, and makes no third-party requests.
+> The plugin sends your DeepSeek API key only to `api.deepseek.com` over HTTPS and never logs or displays it.
+
+### Optional: Codex usage
+
+Install the [Codex CLI](https://developers.openai.com/codex/cli/) on the machine running the OpenCode terminal, then run `codex login` and sign in with ChatGPT. The widget reports the quota for the account signed in to Codex CLI, not the account connected to OpenCode. An OpenAI API key does not provide subscription quota.
+
+The first switch to Codex reads usage through the local [Codex App Server](https://developers.openai.com/codex/app-server/), started on demand via standard input/output. The plugin does not read or store Codex credentials. It reuses the result briefly, refreshes while the Codex view is selected, and shows only the 5-hour and weekly windows reported by Codex. If Codex is unavailable, the DeepSeek widget keeps working.
 
 ## Holiday calendar
 

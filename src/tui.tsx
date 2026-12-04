@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
-import { createSignal } from "solid-js"
+import { For, createSignal } from "solid-js"
 import {
   BalanceError,
   fetchBalance,
@@ -13,6 +13,7 @@ import {
   type BalanceCache,
   type BalanceErrorKind,
 } from "./balance.js"
+import { readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
 import {
   billingState,
   countdown,
@@ -27,8 +28,13 @@ import { readPluginVersion } from "./version.js"
 const REFRESH_MS = 60_000
 const REFRESH_JITTER_MS = 5_000
 const CLOCK_MS = 30_000
+const CODEX_REFRESH_MS = 60_000
 const STORAGE_KEY = "balance"
 const LABEL_WIDTH = 10
+const CODEX_LABEL_WIDTH = 7
+const CODEX_BAR_WIDTH = 10
+const CODEX_GAP = 1
+const SWITCH_VIEW_COMMAND = "deepseek-balance.switch-view"
 
 type ViewState =
   | { status: "loading" }
@@ -66,11 +72,81 @@ function errorLabel(error: BalanceError): string {
   return labels[error.kind]
 }
 
+function quotaBar(window: CodexWindow): string {
+  const filled = Math.round(window.remainingPercent * CODEX_BAR_WIDTH / 100)
+  return `${"▪".repeat(filled)}${"▫".repeat(CODEX_BAR_WIDTH - filled)}`
+}
+
+function quotaReset(window: CodexWindow | undefined, now: Date) {
+  if (window?.resetsAt === undefined) return
+  const reset = new Date(window.resetsAt * 1_000)
+  if (reset <= now) return { remaining: "passed", next: undefined }
+  return { remaining: countdown(reset, now), next: formatChangeTime(reset, now, { locale: "en-GB" }) }
+}
+
+function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Context["theme"] }) {
+  const windows = () => props.usage?.status === "ready" ? props.usage.windows : []
+  const resetRows = () => {
+    const quota = windows()
+    const now = props.now
+    const hourly = quotaReset(quota.find((window) => window.label === "5h"), now)
+    const weekly = quotaReset(quota.find((window) => window.label === "Weekly"), now)
+    if (!hourly && !weekly) return []
+    const { warning, success } = props.theme.text.feedback
+    const rows = [{
+      label: "Reset", left: hourly?.remaining ?? "—", right: weekly?.remaining ?? "—", color: warning.base,
+    }]
+    if (hourly?.next || weekly?.next) {
+      rows.push({
+        label: "→ Next", left: hourly?.next ?? "—", right: weekly?.next ?? "—", color: success.base,
+      })
+    }
+    const width = Math.max(...rows.map((row) => row.left.length))
+    return rows.map(({ label, left, right, color }) => ({ label, detail: `${left.padEnd(width)} · ${right}`, color }))
+  }
+  const status = () => {
+    switch (props.usage?.status) {
+      case "missing": return "Install Codex CLI"
+      case "login": return "Sign in: codex login"
+      case "ready": return "No 5h or weekly quota"
+      case undefined: return "Checking quota…"
+      default: return "Quota unavailable"
+    }
+  }
+  return (
+    <>
+      <For each={windows()} fallback={<text fg={props.theme.text.muted}>{status()}</text>}>
+        {(window) => (
+          <box flexDirection="row" gap={CODEX_GAP} flexShrink={0}>
+            <text fg={props.theme.text.muted} width={CODEX_LABEL_WIDTH} flexShrink={0}>
+              {window.label === "5h" ? "5 Hours" : window.label}
+            </text>
+            <text fg={props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0}>
+              {quotaBar(window)}
+            </text>
+            <text fg={props.theme.text.feedback.info.base}>{window.remainingPercent}% left</text>
+          </box>
+        )}
+      </For>
+      <For each={resetRows()}>
+        {(row) => (
+          <box flexDirection="row" gap={CODEX_GAP} flexShrink={0}>
+            <text fg={row.color} width={CODEX_LABEL_WIDTH} flexShrink={0}>
+              {row.label}
+            </text>
+            <text fg={props.theme.text.muted}>{row.detail}</text>
+          </box>
+        )}
+      </For>
+    </>
+  )
+}
+
 /**
  * Starts the sidebar widget. Only the TUI entrypoint calls this function; the
  * server entrypoint stays a no-op and never imports this module statically.
  */
-export const start = (context: Context) => {
+export const start = (context: Context, readUsage = readCodexUsage) => {
   const version = readPluginVersion()
   const [stored, updateStored] = context.storage.store<CacheStore>(STORAGE_KEY, {
     initial: { cache: null },
@@ -82,12 +158,48 @@ export const start = (context: Context) => {
 
   const [state, setState] = createSignal<ViewState>(initial)
   const [now, setNow] = createSignal(new Date())
+  const [codexView, setCodexView] = createSignal(false)
+  const [usage, setUsage] = createSignal<CodexUsage>()
+  let quotaController: AbortController | undefined
+  let quotaExpiresAt = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let clockTimer: ReturnType<typeof setTimeout> | undefined
   let controller: AbortController | undefined
   let inFlight: Promise<BalanceError | undefined> | undefined
   let attempt = 0
+
+  const refreshQuota = async () => {
+    if (disposed || !codexView() || quotaController || Date.now() < quotaExpiresAt) return
+    const controller = new AbortController()
+    quotaController = controller
+    try {
+      const result = await readUsage({ signal: controller.signal })
+      if (!disposed && result.status !== "aborted") setUsage(result)
+    } catch {
+      if (!disposed) setUsage({ status: "unavailable" })
+    } finally {
+      quotaExpiresAt = Date.now() + CODEX_REFRESH_MS
+      quotaController = undefined
+    }
+  }
+
+  const switchView = () => {
+    if (disposed) return
+    setCodexView((previous) => !previous)
+    void refreshQuota()
+  }
+
+  context.keymap.layer(() => ({
+    bindings: [SWITCH_VIEW_COMMAND],
+    commands: [{
+      id: SWITCH_VIEW_COMMAND,
+      title: "Switch usage view",
+      bind: "alt+u",
+      palette: true,
+      run: switchView,
+    }],
+  }))
 
   const setFailure = (error: BalanceError) => {
     setState((previous) => {
@@ -187,6 +299,7 @@ export const start = (context: Context) => {
     if (disposed) return
     const current = new Date()
     setNow(current)
+    void refreshQuota()
     const change = nextPeakChange(current)
     const untilChange = change ? change.getTime() - current.getTime() : CLOCK_MS
     const delay = Math.max(250, Math.min(CLOCK_MS, untilChange + 100))
@@ -268,16 +381,8 @@ export const start = (context: Context) => {
         return undefined
       }
 
-      return (
-        <box flexDirection="column" flexShrink={0}>
-          <box flexDirection="row" gap={1} flexShrink={0}>
-            <text fg={theme.text.base}>
-              <strong>DeepSeek Usage</strong>
-            </text>
-            <text fg={statusColor()} opacity={0.7} selectable={false}>
-              {statusText()}
-            </text>
-          </box>
+      const deepSeekRows = () => (
+        <>
           <box flexDirection="row" gap={1} flexShrink={0}>
             <text fg={theme.text.muted} width={LABEL_WIDTH}>
               Balance
@@ -307,6 +412,34 @@ export const start = (context: Context) => {
               {calendarNote()}
             </text>
           ) : null}
+        </>
+      )
+
+      const arrow = (label: string) => (
+        <text
+          fg="#ffffff"
+          selectable={false}
+          onMouseUp={(event) => { if (event.button === 0) switchView() }}
+        >
+          {label}
+        </text>
+      )
+
+      return (
+        <box flexDirection="column" flexShrink={0}>
+          <box flexDirection="row" gap={1} flexShrink={0}>
+            {arrow("‹")}
+            <text fg={theme.text.base}>
+              <strong>{codexView() ? "Codex Usage" : "DeepSeek Usage"}</strong>
+            </text>
+            {arrow("›")}
+            {!codexView() || version ? (
+              <text fg={codexView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
+                {codexView() ? version : statusText()}
+              </text>
+            ) : null}
+          </box>
+          {codexView() ? <CodexQuota usage={usage()} now={now()} theme={theme} /> : deepSeekRows()}
         </box>
       )
     },
@@ -317,6 +450,7 @@ export const start = (context: Context) => {
     if (timer) clearTimeout(timer)
     if (clockTimer) clearTimeout(clockTimer)
     controller?.abort()
+    quotaController?.abort()
     offIdle()
     unregister()
   }
@@ -324,5 +458,5 @@ export const start = (context: Context) => {
 
 export default Plugin.define({
   id: "deepseek-balance",
-  setup: start,
+  setup: (context) => start(context),
 })

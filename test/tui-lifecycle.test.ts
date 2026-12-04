@@ -53,6 +53,7 @@ function createContext(state: { cache: unknown }) {
         }
       },
     },
+    keymap: { layer: () => {} },
     ui: { slot: () => () => {} },
   }
   return { context, handlers, writes }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "opencode-deepseek-balance",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "DeepSeek balance and peak/off-peak pricing in your OpenCode v2 TUI sidebar.",
   "type": "module",
   "license": "MIT",
@@ -46,7 +46,7 @@
   "scripts": {
     "build": "babel src --out-dir dist --extensions \".ts,.tsx\" --source-maps",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test test/balance.test.ts test/peak.test.ts test/retry.test.ts test/version.test.ts test/package.test.ts test/tui.test.ts test/tui-lifecycle.test.ts",
+    "test": "node --experimental-strip-types --test test/balance.test.ts test/peak.test.ts test/retry.test.ts test/version.test.ts test/package.test.ts test/tui.test.ts test/tui-lifecycle.test.ts test/codex.test.ts && node --conditions=browser --experimental-strip-types --test test/codex-sidebar.test.ts",
     "pretest": "npm run build",
     "prepack": "npm run build",
     "check": "npm run typecheck && npm test && npm run build"

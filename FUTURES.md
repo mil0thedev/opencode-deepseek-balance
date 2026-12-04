@@ -3,8 +3,8 @@
 Working document for `opencode-deepseek-balance`. The vision is to move from a balance widget to a **DeepSeek spend control center**: balance, trend, per-session spend, budget, holidays, and alerts.
 
 - Baseline: `0.3.0`.
-- Current release: `0.4.1`.
-- Scope of this release: sidebar copy fix on top of the V2-only migration.
+- Current release: `0.5.0`.
+- Scope of this release: optional ChatGPT/Codex subscription quota view beside DeepSeek, with clickable and keyboard switching.
 - Product features remain documented and marked as pending.
 - Legend: `[x]` implemented, `[ ]` pending.
 

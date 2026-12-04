@@ -54,6 +54,7 @@ function createTuiContext() {
         return () => {}
       },
     },
+    keymap: { layer: () => {} },
     ui: {
       slot: (claim: { append?: string; render: (input: { sessionID: string }) => unknown }) => {
         slots.push(claim)

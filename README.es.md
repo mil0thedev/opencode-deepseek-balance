@@ -25,13 +25,25 @@ La fila de precio sigue las ventanas UTC de DeepSeek: `01:00–04:00` y `06:00�
 ## Vista previa
 
 ```text
-DeepSeek Usage 0.4.1
+‹ DeepSeek Usage › 0.5.0
 Balance    $9.98
 Off-peak   50% off
 → Peak     3h 03m · 21:30
 ```
 
 La fila `Peak` / `Off-peak` / `Holiday` muestra la ventana de facturación vigente y su tarifa. La fila `→` muestra la próxima ventana, cuánto falta para el cambio y la hora local de ese cambio en formato de 24 horas.
+
+Haz clic en cualquiera de las flechas del encabezado o presiona **Alt+U** para alternar entre DeepSeek y **Codex Usage** sin cambiar el modelo activo:
+
+```text
+‹ Codex Usage › 0.5.0
+5 Hours ▪▪▪▪▪▪▪▫▫▫ 70% left
+Weekly  ▪▪▪▪▫▫▫▫▫▫ 40% left
+Reset   2h 14m · 3d 5h
+→ Next  16:30  · Sun 19:16
+```
+
+`Reset` muestra cuánto falta y `→ Next`, la hora local del reinicio, con el día de la semana si no es hoy. La ventana de 5 horas va a la izquierda y la semanal a la derecha. Un guion indica que la hora no está disponible.
 
 ## Características
 
@@ -63,7 +75,13 @@ Si mantienes plugins solo-TUI en `~/.config/opencode/cli.json`, añade `"opencod
 Asegúrate de que DeepSeek ya está configurado en OpenCode (`opencode auth login`) o exporta `DEEPSEEK_API_KEY` antes de iniciar OpenCode.
 
 > [!IMPORTANT]
-> Tu clave API se queda local. El plugin solo la envía a `api.deepseek.com` por HTTPS, nunca la registra ni la muestra, y no hace peticiones a terceros.
+> El plugin solo envía tu clave API de DeepSeek a `api.deepseek.com` por HTTPS y nunca la registra ni la muestra.
+
+### Opcional: cuota de Codex
+
+Instala [Codex CLI](https://developers.openai.com/codex/cli/) en el equipo donde ejecutas la terminal de OpenCode. Luego ejecuta `codex login` e inicia sesión con ChatGPT. La vista muestra la cuota de la cuenta de Codex CLI, no la cuenta conectada a OpenCode. Una clave API de OpenAI no proporciona la cuota de la suscripción.
+
+Al abrir la vista de Codex por primera vez, el plugin consulta la cuota mediante [Codex App Server](https://developers.openai.com/codex/app-server/), que se inicia bajo demanda y usa la entrada y salida estándar. El plugin no lee ni guarda las credenciales de Codex. Reutiliza el resultado brevemente, lo actualiza mientras la vista está seleccionada y solo muestra las ventanas de 5 horas y semanal que Codex devuelve. Si Codex no está disponible, la vista de DeepSeek sigue funcionando.
 
 ## Calendario de feriados
 
