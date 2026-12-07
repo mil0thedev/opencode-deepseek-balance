@@ -33,7 +33,7 @@ Off-peak   50% off
 
 La fila `Peak` / `Off-peak` / `Holiday` muestra la ventana de facturación vigente y su tarifa. La fila `→` muestra la próxima ventana, cuánto falta para el cambio y la hora local de ese cambio en formato de 24 horas.
 
-Haz clic en cualquiera de las flechas del encabezado o presiona **Alt+U** para alternar entre DeepSeek y **Codex Usage** sin cambiar el modelo activo:
+Haz clic en cualquiera de las flechas del encabezado o presiona **Alt+U** para recorrer la vista de DeepSeek y las vistas de cuota de Codex. Esto solo cambia lo que ves, no la cuenta ni el modelo activos:
 
 ```text
 ‹ Codex Usage › 0.5.0
@@ -83,9 +83,11 @@ El plugin solo selecciona credenciales almacenadas con el identificador exacto `
 
 ### Opcional: cuota de Codex
 
-Instala [Codex CLI](https://developers.openai.com/codex/cli/) en el equipo donde ejecutas la terminal de OpenCode. Luego ejecuta `codex login` e inicia sesión con ChatGPT. La vista muestra la cuota de la cuenta de Codex CLI, no la cuenta conectada a OpenCode. Una clave API de OpenAI no proporciona la cuota de la suscripción.
+El CLI de [`oc-codex-multi-auth`](https://github.com/ndycode/oc-codex-multi-auth) debe estar disponible en `PATH` en el equipo donde ejecutas la terminal de OpenCode. El widget muestra las cuotas de suscripción de ChatGPT de las cuentas ya configuradas en ese grupo, no las del CLI independiente de Codex. Si usas un grupo por proyecto, inicia OpenCode desde ese proyecto para que el CLI encuentre el mismo grupo.
 
-Al abrir la vista de Codex por primera vez, el plugin consulta la cuota mediante [Codex App Server](https://developers.openai.com/codex/app-server/), que se inicia bajo demanda y usa la entrada y salida estándar. El plugin no lee ni guarda las credenciales de Codex. Reutiliza el resultado brevemente, lo actualiza mientras la vista está seleccionada y solo muestra las ventanas de 5 horas y semanal que Codex devuelve. Si Codex no está disponible, la vista de DeepSeek sigue funcionando.
+La entrada del CLI en `PATH` debe ser una ruta absoluta. En Windows, usa una instalación global de npm y asegúrate de que Node.js también esté en `PATH`. El widget ejecuta el punto de entrada del paquete sin abrir un intérprete de comandos.
+
+El widget ejecuta `oc-codex-multi-auth limits --json` bajo demanda y muestra las ventanas de 5 horas, semanal o de 30 días que reporta para una cuenta a la vez. Si se informa el reinicio de la ventana de 30 días, muestra la fecha y la hora locales. Si hay varias cuentas, el encabezado muestra `Codex Usage · <nombre>`. Si un nombre es largo o está repetido, el encabezado usa la posición de la cuenta en la lista de vistas (por ejemplo, `Codex Usage #2`) para mantenerse en una sola línea. El widget reutiliza el informe del grupo brevemente y deja la actualización de cuotas y la autenticación a cargo de la fuente. No lee ni guarda credenciales OAuth, no instala el CLI, no fuerza una actualización en vivo de todo el grupo ni cambia la cuenta activa. Una cuenta no disponible no oculta las demás ni afecta a DeepSeek.
 
 ## Calendario de feriados
 
