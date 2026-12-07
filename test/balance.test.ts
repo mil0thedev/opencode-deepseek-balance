@@ -141,6 +141,45 @@ test("resolveApiKey reads integration records and skips unrelated entries", (t) 
   assert.deepEqual(resolveApiKey({ authFile, env: {} }), { key: "record-key", source: "auth" })
 })
 
+test("resolveApiKey requires the canonical provider ID in both auth layouts", (t) => {
+  const documents = [
+    { "DeepSeek": { type: "api", key: "test-value" } },
+    [{ integrationID: "DeepSeek", value: { type: "api", key: "test-value" } }],
+  ]
+
+  for (const document of documents) {
+    const { dir, authFile } = tempAuth(JSON.stringify(document))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    assert.equal(resolveApiKey({ authFile, env: {} }), undefined)
+  }
+})
+
+test("resolveApiKey rejects explicitly non-API credentials in both auth layouts", (t) => {
+  const documents = [
+    { deepseek: { type: "oauth", token: "test-value" } },
+    [{ integrationID: "deepseek", type: "oauth", value: { key: "test-value" } }],
+    [{ integrationID: "deepseek", value: { type: "oauth", token: "test-value" } }],
+  ]
+
+  for (const document of documents) {
+    const { dir, authFile } = tempAuth(JSON.stringify(document))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    assert.deepEqual(
+      resolveApiKey({ authFile, env: { DEEPSEEK_API_KEY: "test-fallback" } }),
+      { key: "test-fallback", source: "env" },
+    )
+  }
+})
+
+test("resolveApiKey retains the first nonblank identity field for array records", (t) => {
+  const { dir, authFile } = tempAuth(JSON.stringify([
+    { integrationID: " ", providerID: "deepseek", value: { type: "api", key: "test-value" } },
+  ]))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+
+  assert.deepEqual(resolveApiKey({ authFile, env: {} }), { key: "test-value", source: "auth" })
+})
+
 test("resolveApiKey checks multiple auth paths in order", (t) => {
   const first = tempAuth(JSON.stringify({ deepseek: {} }))
   const second = tempAuth(JSON.stringify({ deepseek: { apiKey: "second-key" } }))

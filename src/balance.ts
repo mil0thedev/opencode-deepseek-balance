@@ -94,8 +94,10 @@ function asString(value: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined
 }
 
-function isDeepSeekID(value: string): boolean {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, "").includes("deepseek")
+function asApiKeyRecord(value: unknown): Record<string, unknown> | undefined {
+  const record = asRecord(value)
+  if (!record || (Object.hasOwn(record, "type") && record.type !== "api")) return undefined
+  return record
 }
 
 function extractKey(value: unknown, depth = 0): string | undefined {
@@ -109,7 +111,7 @@ function extractKey(value: unknown, depth = 0): string | undefined {
     }
     return undefined
   }
-  const record = asRecord(value)
+  const record = asApiKeyRecord(value)
   if (!record) return undefined
   for (const field of ["key", "apiKey", "token"]) {
     const key = asString(record[field])
@@ -125,13 +127,10 @@ function extractKey(value: unknown, depth = 0): string | undefined {
 function extractAuthKey(value: unknown): string | undefined {
   if (Array.isArray(value)) {
     for (const entry of value) {
-      const record = asRecord(entry)
+      const record = asApiKeyRecord(entry)
       if (!record) continue
-      const id =
-        asString(record.integrationID) ??
-        asString(record.providerID) ??
-        asString(record.id)
-      if (!id || !isDeepSeekID(id)) continue
+      const id = [record.integrationID, record.providerID, record.id].find((value) => asString(value))
+      if (id !== "deepseek") continue
       const key = extractKey(record.value) ?? extractKey(record.credentials) ?? extractKey(record)
       if (key) return key
     }
@@ -141,7 +140,7 @@ function extractAuthKey(value: unknown): string | undefined {
   const record = asRecord(value)
   if (!record) return undefined
   for (const [id, entry] of Object.entries(record)) {
-    if (!isDeepSeekID(id)) continue
+    if (id !== "deepseek") continue
     const key = extractKey(entry)
     if (key) return key
   }

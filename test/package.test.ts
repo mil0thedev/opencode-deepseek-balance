@@ -26,3 +26,10 @@ test("TUI source imports the v2 plugin API", () => {
   assert.equal(source.includes("@opencode-ai/plugin"), false)
   assert.match(source, /@opencode\/plugin\/tui/)
 })
+
+test("CI grants read-only contents access and does not persist checkout credentials", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")
+
+  assert.match(workflow, /^permissions:\r?\n  contents: read\r?\n(?:\r?\n)*jobs:/m)
+  assert.match(workflow, /^      - uses: actions\/checkout@[^\r\n]+\r?\n        with:\r?\n          persist-credentials: false$/m)
+})

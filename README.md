@@ -69,10 +69,14 @@ This adds the package to your global OpenCode configuration, and OpenCode loads 
 
 If you keep TUI-only plugins in `~/.config/opencode/cli.json`, add `"opencode-deepseek-balance"` to its `plugins` array instead. Do not add it to both the server configuration and `cli.json`, or the block appears twice.
 
+If you point OpenCode at a local checkout instead of the npm package, run `npm ci` and `npm run build` first. Rebuild after changing `src/`; `dist/` is generated locally and included in the npm package, not tracked in Git.
+
 > [!TIP]
 > The process is the same on macOS, Linux, and Windows.
 
 Make sure DeepSeek is already configured in OpenCode (`opencode auth login`) or export `DEEPSEEK_API_KEY` before starting OpenCode.
+
+The plugin only selects credentials stored under the exact provider ID `deepseek`. If the stored record declares a credential type, it must be `api`. If there is no matching stored key, the plugin falls back to `DEEPSEEK_API_KEY`.
 
 > [!IMPORTANT]
 > The plugin sends your DeepSeek API key only to `api.deepseek.com` over HTTPS and never logs or displays it.
