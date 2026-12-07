@@ -69,6 +69,8 @@ Esto añade el paquete a tu configuración global de OpenCode, y OpenCode carga 
 
 Si mantienes plugins solo-TUI en `~/.config/opencode/cli.json`, añade `"opencode-deepseek-balance"` a su array `plugins` en su lugar. No lo añadas a la configuración del servidor y a `cli.json` a la vez, o el bloque aparecerá dos veces.
 
+Si configuras OpenCode para cargar una copia local del repositorio en lugar del paquete de npm, ejecuta primero `npm ci` y `npm run build`. Vuelve a compilar después de cambiar `src/`. La carpeta `dist/` se genera localmente y se incluye en el paquete de npm, pero no se rastrea en Git.
+
 > [!TIP]
 > El proceso es el mismo en macOS, Linux y Windows.
 
@@ -76,6 +78,8 @@ Asegúrate de que DeepSeek ya está configurado en OpenCode (`opencode auth logi
 
 > [!IMPORTANT]
 > El plugin solo envía tu clave API de DeepSeek a `api.deepseek.com` por HTTPS y nunca la registra ni la muestra.
+
+El plugin solo selecciona credenciales almacenadas con el identificador exacto `deepseek`. Si el registro declara un tipo de credencial, debe ser `api`. Si no hay una clave almacenada que coincida, el plugin usa `DEEPSEEK_API_KEY`.
 
 ### Opcional: cuota de Codex
 
