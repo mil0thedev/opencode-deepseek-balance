@@ -15,6 +15,7 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
   const hourlyWindow: CodexWindow = { label: "5h", remainingPercent: 70, resetsAt: now + 8_040 }
   const weeklyWindow: CodexWindow = { label: "Weekly", remainingPercent: 40, resetsAt: now + 277_200 }
   let quotaWindows: CodexWindow[] | undefined = [hourlyWindow, weeklyWindow]
+  let multipleAccounts = false
   const originalFetch = globalThis.fetch
   let cleanup: (() => void) | undefined
   let render: (() => JSX.Element) | undefined
@@ -41,7 +42,11 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         } },
       }, async () => {
         reads++
-        return quotaWindows ? { status: "ready", windows: quotaWindows } : { status: "unavailable" }
+        if (!quotaWindows) return { status: "unavailable" }
+        const personal = { label: "Personal", usage: { status: "ready" as const, windows: quotaWindows } }
+        return { status: "ready", accounts: multipleAccounts ? [personal, {
+          label: "Work", usage: { status: "ready", windows: [{ ...hourlyWindow, remainingPercent: 20 }] },
+        }, { label: "Team", usage: { status: "unavailable" } }] : [personal] }
       })
       return render?.()
     }, { width: 32, height: 9, useMouse: true })
@@ -140,6 +145,51 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
       await clickArrow("‹")
       await ui.waitForFrame((frame) => frame.includes("$9.98"))
       assert.equal(reads, 4)
+      await t.test("uses the existing arrows and Alt+U to browse one account at a time", async () => {
+        multipleAccounts = true
+        quotaWindows = [hourlyWindow, weeklyWindow]
+        t.mock.timers.setTime(Date.now() + 60_001)
+        await clickArrow()
+        const personal = await ui.waitForFrame((frame) => frame.includes("70% left"))
+        assert.match(personal.split("\n")[0], /^‹ Codex Usage · Personal › \d+\.\d+\.\d+\s*$/)
+        assert.doesNotMatch(personal, /20% left|\$9\.98/)
+
+        const command = keymap?.commands?.find((candidate) => candidate.bind === "alt+u")
+        assert.ok(command)
+        await command.run()
+        const work = await ui.waitForFrame((frame) => frame.includes("20% left"))
+        assert.match(work, /‹ Codex Usage · Work ›/)
+        assert.doesNotMatch(work, /70% left/)
+
+        await clickArrow("‹")
+        const team = await ui.waitForFrame((frame) => frame.includes("Quota unavailable"))
+        assert.match(team, /‹ Codex Usage · Team ›/)
+        assert.doesNotMatch(team, /% left/)
+
+        await clickArrow()
+        await ui.waitForFrame((frame) => frame.includes("$9.98"))
+        assert.equal(reads, 5)
+      })
+      await t.test("shows the 30-day bar and separates the reset countdown from the local date", async () => {
+        multipleAccounts = false
+        const monthlyWindow: CodexWindow = {
+          label: "30 Days", remainingPercent: 99,
+          resetsAt: Date.parse("2026-12-30T22:30:00Z") / 1000,
+        }
+        quotaWindows = [monthlyWindow]
+        t.mock.timers.setTime(Date.now() + 60_001)
+        await clickArrow()
+        const monthly = await ui.waitForFrame((frame) => frame.includes("99% left"))
+        assert.match(monthly, /^30 Days\s+▪▪▪▪▪▪▪▪▪▪\s+99% left/m)
+        assert.match(monthly, /^Reset\s+27d 3h\s*$/m)
+        assert.match(monthly, /^→ Next\s+30 Dec 17:30\s*$/m)
+        assert.doesNotMatch(monthly, /5 Hours|Weekly/)
+
+        await refreshWith([{ label: "30 Days", remainingPercent: 100 }])
+        const withoutReset = await ui.waitForFrame((frame) => frame.includes("100% left"))
+        assert.match(withoutReset, /^30 Days\s+▪▪▪▪▪▪▪▪▪▪\s+100% left/m)
+        assert.doesNotMatch(withoutReset, /Reset|→ Next/)
+      })
     } finally {
       cleanup?.()
       cleanup = undefined
@@ -147,6 +197,59 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
     }
   } finally {
     cleanup?.()
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("Codex pool refresh and account names preserve navigable quota views", async (t) => {
+  const { spawn } = await import("node:child_process")
+  const { readCodexUsage } = await import(new URL("../dist/codex.js", import.meta.url).href)
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T19:16:00Z") })
+  let entries = ["Engineering Team - East", "Engineering Team - West"].map((label, index) => ({
+    index, label, limits: [{ windowMinutes: 300, leftPercent: 43 + index }],
+  }))
+  let pending: Promise<unknown> | undefined
+  let close: (() => void) | undefined
+  let render!: () => JSX.Element
+  let switchView!: () => void
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ is_available: true, balance_infos: [{ currency: "USD", total_balance: "6.17" }] })
+  const ui = await testRender(() => {
+    close = start({
+      theme: { text: { base: "#eeeeee", muted: "#999999", feedback: Object.fromEntries(
+        ["error", "warning", "success", "info"].map((key) => [key, { base: "#eeeeee" }])) } },
+      storage: { store: () => [{ cache: null }, async () => {}] }, data: { on: () => () => {} },
+      keymap: { layer: (factory: () => KeymapLayer) => { switchView = () => factory().commands!.find((command) => command.bind === "alt+u")!.run() } },
+      ui: { slot: (claim: { render: () => JSX.Element }) => { render = claim.render; return () => {} } },
+    }, () => pending = readCodexUsage({ start: () => spawn(process.execPath,
+      ["-e", "process.stdout.write(process.argv[1])", JSON.stringify({ command: "limits", accounts: entries })],
+      { stdio: ["ignore", "pipe", "ignore"] }) }))
+    return render()
+  }, { width: 32, height: 9 })
+  try {
+    await ui.waitForFrame((frame) => frame.includes("$6.17"))
+    switchView()
+    await pending
+    const first = await ui.waitForFrame((frame) => frame.includes("43% left"))
+    switchView()
+    const second = await ui.waitForFrame((frame) => frame.includes("44% left"))
+    switchView()
+    switchView()
+    entries = [{ index: 0, label: "Survivor", limits: [{ windowMinutes: 300, leftPercent: 87 }] }]
+    t.mock.timers.setTime(Date.now() + 60_001)
+    switchView()
+    await pending
+    await t.test("refresh selects a real account", async () => {
+      await ui.waitForFrame((frame) => frame.includes("87% left"))
+    })
+    await t.test("headers distinguish accounts without moving the quota row", () => {
+      assert.match(first.split("\n")[0], /^‹ Codex Usage #1 ›/)
+      assert.match(second.split("\n")[0], /^‹ Codex Usage #2 ›/)
+      for (const frame of [first, second]) assert.match(frame.split("\n")[1], /^5 Hours/)
+    })
+  } finally {
+    close?.()
+    await ui.dispose()
     globalThis.fetch = originalFetch
   }
 })

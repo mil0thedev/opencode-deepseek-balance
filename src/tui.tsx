@@ -34,6 +34,8 @@ const LABEL_WIDTH = 10
 const CODEX_LABEL_WIDTH = 7
 const CODEX_BAR_WIDTH = 10
 const CODEX_GAP = 1
+const CODEX_TITLE = "Codex Usage"
+const CODEX_ACCOUNT_LABEL_WIDTH = 8
 const SWITCH_VIEW_COMMAND = "deepseek-balance.switch-view"
 
 type ViewState =
@@ -81,7 +83,12 @@ function quotaReset(window: CodexWindow | undefined, now: Date) {
   if (window?.resetsAt === undefined) return
   const reset = new Date(window.resetsAt * 1_000)
   if (reset <= now) return { remaining: "passed", next: undefined }
-  return { remaining: countdown(reset, now), next: formatChangeTime(reset, now, { locale: "en-GB" }) }
+  const next = window.label === "30 Days"
+    ? new Intl.DateTimeFormat("en-GB", {
+      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false,
+    }).format(reset).replace(",", "")
+    : formatChangeTime(reset, now, { locale: "en-GB" })
+  return { remaining: countdown(reset, now), next }
 }
 
 function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Context["theme"] }) {
@@ -91,8 +98,12 @@ function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Co
     const now = props.now
     const hourly = quotaReset(quota.find((window) => window.label === "5h"), now)
     const weekly = quotaReset(quota.find((window) => window.label === "Weekly"), now)
-    if (!hourly && !weekly) return []
     const { warning, success } = props.theme.text.feedback
+    const monthly = quotaReset(quota.find((window) => window.label === "30 Days"), now)
+    const monthlyPrefix = quota.some((window) => window.label !== "30 Days") ? "30d · " : ""
+    const monthlyRows = monthly ? [{ label: "Reset", detail: monthlyPrefix + monthly.remaining, color: warning.base }] : []
+    if (monthly?.next) monthlyRows.push({ label: "→ Next", detail: monthlyPrefix + monthly.next, color: success.base })
+    if (!hourly && !weekly) return monthlyRows
     const rows = [{
       label: "Reset", left: hourly?.remaining ?? "—", right: weekly?.remaining ?? "—", color: warning.base,
     }]
@@ -102,12 +113,15 @@ function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Co
       })
     }
     const width = Math.max(...rows.map((row) => row.left.length))
-    return rows.map(({ label, left, right, color }) => ({ label, detail: `${left.padEnd(width)} · ${right}`, color }))
+    return [
+      ...rows.map(({ label, left, right, color }) => ({ label, detail: `${left.padEnd(width)} · ${right}`, color })),
+      ...monthlyRows,
+    ]
   }
   const status = () => {
     switch (props.usage?.status) {
-      case "missing": return "Install Codex CLI"
-      case "login": return "Sign in: codex login"
+      case "missing": return "Install oc-codex-multi-auth"
+      case "login": return "No Codex accounts"
       case "ready": return "No 5h or weekly quota"
       case undefined: return "Checking quota…"
       default: return "Quota unavailable"
@@ -158,8 +172,34 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
 
   const [state, setState] = createSignal<ViewState>(initial)
   const [now, setNow] = createSignal(new Date())
-  const [codexView, setCodexView] = createSignal(false)
-  const [usage, setUsage] = createSignal<CodexUsage>()
+  type Quota = Awaited<ReturnType<typeof readCodexUsage>>
+  const [quotaState, setQuotaState] = createSignal<{ view: number; quota?: Quota }>({ view: 0 })
+  const view = () => quotaState().view
+  const quota = () => quotaState().quota
+  const setQuota = (next: Quota) => {
+    const lastView = next.status === "ready" ? Math.max(1, next.accounts.length) : 1
+    setQuotaState((previous) => ({ view: Math.min(previous.view, lastView), quota: next }))
+  }
+  const codexView = () => view() !== 0
+  const accounts = () => {
+    const current = quota()
+    return current?.status === "ready" ? current.accounts : []
+  }
+  const account = () => accounts()[view() - 1]
+  const usageTitle = () => {
+    if (!codexView()) return "DeepSeek Usage"
+    const selected = account()
+    const pool = accounts()
+    if (!selected || pool.length === 1) return CODEX_TITLE
+    // Leave room for both arrows and the version in the compact sidebar.
+    const width = [...selected.label].reduce((total, char) => total + (char <= "\x7e" ? 1 : 2), 0)
+    return width > CODEX_ACCOUNT_LABEL_WIDTH || pool.some((other) => other !== selected && other.label === selected.label)
+      ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${selected.label}`
+  }
+  const usage = (): CodexUsage | undefined => {
+    const current = quota()
+    return current?.status === "ready" ? account()?.usage ?? { status: "unavailable" } : current
+  }
   let quotaController: AbortController | undefined
   let quotaExpiresAt = 0
   let disposed = false
@@ -175,9 +215,9 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     quotaController = controller
     try {
       const result = await readUsage({ signal: controller.signal })
-      if (!disposed && result.status !== "aborted") setUsage(result)
+      if (!disposed && result.status !== "aborted") setQuota(result)
     } catch {
-      if (!disposed) setUsage({ status: "unavailable" })
+      if (!disposed) setQuota({ status: "unavailable" })
     } finally {
       quotaExpiresAt = Date.now() + CODEX_REFRESH_MS
       quotaController = undefined
@@ -186,7 +226,8 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
 
   const switchView = () => {
     if (disposed) return
-    setCodexView((previous) => !previous)
+    const lastView = Math.max(1, accounts().length)
+    setQuotaState((previous) => ({ ...previous, view: previous.view < lastView ? previous.view + 1 : 0 }))
     void refreshQuota()
   }
 
@@ -430,7 +471,7 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
           <box flexDirection="row" gap={1} flexShrink={0}>
             {arrow("‹")}
             <text fg={theme.text.base}>
-              <strong>{codexView() ? "Codex Usage" : "DeepSeek Usage"}</strong>
+              <strong>{usageTitle()}</strong>
             </text>
             {arrow("›")}
             {!codexView() || version ? (

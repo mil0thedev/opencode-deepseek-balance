@@ -1,157 +1,168 @@
-import { spawn, type ChildProcessByStdio } from "node:child_process"
-import { homedir } from "node:os"
-import type { Readable, Writable } from "node:stream"
-import { readPluginVersion } from "./version.js"
+import { spawn } from "node:child_process"
+import type { ChildProcessByStdio } from "node:child_process"
+import { accessSync, constants, statSync } from "node:fs"
+import { delimiter, isAbsolute, join, parse } from "node:path"
+import type { Readable } from "node:stream"
 
 export type CodexWindow = {
-  label: "5h" | "Weekly"
+  label: "5h" | "Weekly" | "30 Days"
   remainingPercent: number
   resetsAt?: number
 }
 
-export type CodexUsage =
-  | { status: "ready"; windows: CodexWindow[] }
-  | { status: "missing" | "login" | "unavailable" | "aborted" }
+type Unavailable = { status: "missing" | "login" | "unavailable" | "aborted" }
+export type CodexUsage = { status: "ready"; windows: CodexWindow[] } | Unavailable
+type CodexAccount = { label: string; usage: CodexUsage }
+type CodexPool = { status: "ready"; accounts: CodexAccount[] } | Unavailable
 
-type ServerProcess = ChildProcessByStdio<Writable, Readable, null>
-const MAX_FRAME = 1024 * 1024
+type LimitsProcess = ChildProcessByStdio<null, Readable, null>
+const MAX_OUTPUT = 1024 * 1024
 const CLOSE_GRACE_MS = 1_000
 
 function record(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  if (!value || typeof value !== "object" || Array.isArray(value)) return
   return value as Record<string, unknown>
 }
 
-function readWindows(value: unknown): CodexUsage {
-  const result = record(value)
-  const snapshot = record(record(result?.rateLimitsByLimitId)?.codex) ?? record(result?.rateLimits)
-  if (!snapshot) return { status: "unavailable" }
-  if (snapshot.limitId != null && snapshot.limitId !== "codex") return { status: "ready", windows: [] }
-
-  const sources = [record(snapshot.primary), record(snapshot.secondary)]
+function readWindows(limits: unknown[]): CodexWindow[] {
   const windows: CodexWindow[] = []
-  for (const [duration, label] of [[300, "5h"], [10_080, "Weekly"]] as const) {
-    const window = sources.find((entry) => entry?.windowDurationMins === duration)
-    const used = window?.usedPercent
-    if (typeof used !== "number" || !Number.isFinite(used) || used < 0 || used > 100) continue
-    const resetsAt = window?.resetsAt
-    windows.push({
-      label,
-      remainingPercent: 100 - used,
-      ...(typeof resetsAt === "number" && Number.isFinite(new Date(resetsAt * 1_000).getTime())
-        ? { resetsAt }
-        : {}),
-    })
+  for (const [label, minutes] of [["5h", 300], ["Weekly", 10080], ["30 Days", 43_200]] as const) {
+    const limit = limits.map(record).find((entry) => entry?.windowMinutes === minutes)
+    const remainingPercent = limit?.leftPercent
+    if (typeof remainingPercent !== "number" || !(remainingPercent >= 0 && remainingPercent <= 100)) continue
+    const window: CodexWindow = { label, remainingPercent }
+    const reset = limit?.resetAtMs
+    if (limit?.notStarted !== true && typeof reset === "number" && reset > 0 && reset <= 8.64e15) {
+      window.resetsAt = reset / 1000
+    }
+    windows.push(window)
   }
-  return { status: "ready", windows }
+  return windows
 }
 
-function startServer(): ServerProcess {
-  const env = { ...process.env }
-  delete env.DEEPSEEK_API_KEY
-  return spawn("codex", ["app-server", "--listen", "stdio://", "-c", 'model_provider="openai"'], {
-    cwd: homedir(),
-    env,
-    stdio: ["pipe", "pipe", "ignore"],
-    windowsHide: true,
-  })
+function readPool(value: unknown): CodexPool {
+  const report = record(value)
+  if (report?.command !== "limits" || report.error || !Array.isArray(report.accounts)) {
+    return { status: "unavailable" }
+  }
+  if (report.accounts.length === 0) return { status: "login" }
+
+  const accounts = new Map<number, CodexAccount>()
+  for (const item of report.accounts) {
+    const entry = record(item)
+    const index = entry?.index
+    if (!entry || typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || accounts.has(index)) {
+      return { status: "unavailable" }
+    }
+    const name = typeof entry.label === "string" ? entry.label.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim() : ""
+    const label = [...name].slice(0, 16).join("") || `Account ${index + 1}`
+    const usage: CodexUsage = entry.error || entry.readFailure || !Array.isArray(entry.limits)
+      ? { status: "unavailable" }
+      : { status: "ready", windows: readWindows(entry.limits) }
+    accounts.set(index, { label, usage })
+  }
+  return { status: "ready", accounts: [...accounts].sort(([a], [b]) => a - b).map(([, account]) => account) }
 }
 
-export type ReadCodexUsageOptions = {
+function isFile(path: string, mode = constants.F_OK): boolean {
+  try {
+    accessSync(path, mode)
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+function startLimits(): LimitsProcess | undefined {
+  // Let the installed CLI resolve its own pool and keychain without inheriting API keys.
+  const keys = [
+    "PATH", "HOME", "USERPROFILE", "SystemRoot", "APPDATA", "LOCALAPPDATA", "LANG",
+    "TMPDIR", "TMP", "TEMP", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OPENCODE_STATE_DIR",
+    "CODEX_AUTH_PER_PROJECT_ACCOUNTS", "CODEX_KEYCHAIN",
+  ]
+  const windows = process.platform === "win32"
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter((path) =>
+    isAbsolute(path) && (!windows || parse(path).root.length > 1))
+  if (!dirs.length) return
+  const env = { ...Object.fromEntries(keys.map((name) => [name, process.env[name]])), PATH: dirs.join(delimiter) }
+  const stdio = ["ignore", "pipe", "ignore"] as ["ignore", "pipe", "ignore"]
+  const args = ["limits", "--json"]
+  // Preserve POSIX PATH order and filesystem resolution after filtering out relative entries.
+  if (!windows) return spawn("oc-codex-multi-auth", args, { env, stdio })
+
+  for (const dir of dirs) {
+    const executable = join(dir, "oc-codex-multi-auth.exe")
+    if (isFile(executable, constants.X_OK)) return spawn(executable, args, { env, stdio })
+    if (!isFile(join(dir, "oc-codex-multi-auth.cmd"))) continue
+
+    // An npm global install puts the package next to the Windows shim. Run the
+    // published JS entry with Node, rather than interpreting the shim in a shell.
+    const script = join(dir, "node_modules", "oc-codex-multi-auth", "scripts", "install-oc-codex-multi-auth.js")
+    const node = dirs.map((path) => join(path, "node.exe")).find((path) => isFile(path, constants.X_OK))
+    if (node && isFile(script)) return spawn(node, [script, ...args], { env, stdio })
+  }
+}
+
+type ReadCodexUsageOptions = {
   signal?: AbortSignal
   timeoutMs?: number
-  start?: () => ServerProcess
+  start?: () => LimitsProcess | undefined
 }
 
-export async function readCodexUsage({
-  signal,
-  timeoutMs = 5_000,
-  start = startServer,
-}: ReadCodexUsageOptions = {}): Promise<CodexUsage> {
+export async function readCodexUsage({ signal, timeoutMs = 5_000, start = startLimits }: ReadCodexUsageOptions = {}): Promise<CodexPool> {
   if (signal?.aborted) return { status: "aborted" }
-  let child: ServerProcess
+  let child: LimitsProcess | undefined
   try {
     child = start()
   } catch {
     return { status: "unavailable" }
   }
+  if (!child) return { status: "missing" }
 
   return new Promise((resolve) => {
     let completed = false
-    let closed = false
-    let closeTimer: ReturnType<typeof setTimeout> | undefined
-    let stage = 1
-    let buffer = ""
-
-    const finish = (result: CodexUsage) => {
+    let killTimer: ReturnType<typeof setTimeout> | undefined
+    let output = ""
+    const finish = (result: CodexPool, terminate = false) => {
       if (completed) return
       completed = true
       clearTimeout(timer)
       signal?.removeEventListener("abort", abort)
-      if (!closed) {
-        child.stdin.end()
-        closeTimer = setTimeout(() => child.kill("SIGKILL"), CLOSE_GRACE_MS)
-        closeTimer.unref()
+      if (terminate) {
+        child.kill()
+        killTimer = setTimeout(() => child.kill("SIGKILL"), CLOSE_GRACE_MS)
+        killTimer.unref()
       }
       resolve(result)
     }
-    const abort = () => finish({ status: "aborted" })
-    const unavailable = () => finish({ status: "unavailable" })
+    const unavailable = () => finish({ status: "unavailable" }, true)
+    const abort = () => finish({ status: "aborted" }, true)
     const timer = setTimeout(unavailable, timeoutMs)
 
     child.once("error", (error: NodeJS.ErrnoException) => {
-      finish({ status: error.code === "ENOENT" ? "missing" : "unavailable" })
+      // POSIX PATH lookup can return EACCES when no candidate can be executed.
+      const missing = error.code === "ENOENT" ||
+        (error.code === "EACCES" && start === startLimits && process.platform !== "win32")
+      finish({ status: missing ? "missing" : "unavailable" })
     })
-    child.once("close", () => {
-      closed = true
-      clearTimeout(closeTimer)
-      unavailable()
-    })
-    child.stdin.on("error", unavailable)
-    child.stdout.on("error", unavailable)
-    const send = (message: object) => child.stdin.write(JSON.stringify(message) + "\n")
-
-    const receive = (line: string) => {
-      const message = record(JSON.parse(line))
-      if (message?.id !== stage || typeof message.method === "string") return
-      const error = record(message.error)
-      if (error) {
-        const login = stage === 2 && typeof error.message === "string" &&
-          /authentication required/i.test(error.message)
-        finish({ status: login ? "login" : "unavailable" })
-      } else if (stage === 1 && record(message.result)) {
-        stage = 2
-        send({ method: "initialized" })
-        send({ id: 2, method: "account/rateLimits/read", params: null })
-      } else {
-        finish(stage === 2 ? readWindows(message.result) : { status: "unavailable" })
+    child.once("close", (code) => {
+      clearTimeout(killTimer)
+      if (completed) return
+      try {
+        // Exit 1 can carry good quota for some accounts and errors for others.
+        finish(code === 0 || code === 1 ? readPool(JSON.parse(output)) : { status: "unavailable" })
+      } catch {
+        finish({ status: "unavailable" })
       }
-    }
-
+    })
+    child.stdout.on("error", unavailable)
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       if (completed) return
-      buffer += chunk
-      let newline: number
-      try {
-        while (!completed && (newline = buffer.indexOf("\n")) !== -1) {
-          if (newline > MAX_FRAME) return unavailable()
-          const line = buffer.slice(0, newline).trim()
-          buffer = buffer.slice(newline + 1)
-          if (line) receive(line)
-        }
-        if (!completed && buffer.length > MAX_FRAME) unavailable()
-      } catch {
-        unavailable()
-      }
+      if (output.length + chunk.length > MAX_OUTPUT) return unavailable()
+      output += chunk
     })
     signal?.addEventListener("abort", abort, { once: true })
-    if (signal?.aborted) return abort()
-    send({
-      id: 1,
-      method: "initialize",
-      params: {
-        clientInfo: { name: "opencode-deepseek-balance", version: readPluginVersion() ?? "0.0.0" },
-      },
-    })
+    if (signal?.aborted) abort()
   })
 }

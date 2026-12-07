@@ -33,7 +33,7 @@ Off-peak   50% off
 
 The `Peak` / `Off-peak` / `Holiday` row shows the current billing window and its rate. The `→` row shows the next window, how long is left until it changes, and the local time of that change in 24-hour format.
 
-Click either arrow in the header or press **Alt+U** to switch between DeepSeek and **Codex Usage** without changing your active model:
+Click either arrow in the header or press **Alt+U** to cycle through DeepSeek and the Codex account quota views. This only changes what you see, not your active account or model:
 
 ```text
 ‹ Codex Usage › 0.5.0
@@ -83,9 +83,11 @@ The plugin only selects credentials stored under the exact provider ID `deepseek
 
 ### Optional: Codex usage
 
-Install the [Codex CLI](https://developers.openai.com/codex/cli/) on the machine running the OpenCode terminal, then run `codex login` and sign in with ChatGPT. The widget reports the quota for the account signed in to Codex CLI, not the account connected to OpenCode. An OpenAI API key does not provide subscription quota.
+Make the [`oc-codex-multi-auth`](https://github.com/ndycode/oc-codex-multi-auth) CLI available on `PATH` on the machine running the OpenCode terminal. The widget shows the ChatGPT subscription quota for accounts already configured in that CLI's pool, not accounts signed in to the standalone Codex CLI. If you use a per-project pool, launch OpenCode from that project so the CLI resolves the same pool.
 
-The first switch to Codex reads usage through the local [Codex App Server](https://developers.openai.com/codex/app-server/), started on demand via standard input/output. The plugin does not read or store Codex credentials. It reuses the result briefly, refreshes while the Codex view is selected, and shows only the 5-hour and weekly windows reported by Codex. If Codex is unavailable, the DeepSeek widget keeps working.
+Use an absolute `PATH` entry for the CLI. On Windows, use an npm global install and make Node.js available on `PATH` as well; the widget runs the package entry point without invoking a shell.
+
+On demand, the widget calls `oc-codex-multi-auth limits --json` and shows the 5-hour, weekly, or 30-day windows reported for one account at a time. A 30-day window displays the local reset date and time when reported. With multiple accounts, the header shows `Codex Usage · <label>`. Long or duplicate labels use the account's position in the view list (for example, `Codex Usage #2`) so the header stays on one line. The widget reuses the pool report briefly and leaves polling and authentication to the quota source. It does not read or store OAuth credentials, install the CLI, force a live pool refresh, or switch the active account. An unavailable account does not hide the others or affect DeepSeek.
 
 ## Holiday calendar
 
