@@ -1,6 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
+
+import { TextBuffer, TextBufferView } from "@opentui/core"
 import { For, createSignal } from "solid-js"
 import {
   BalanceError,
@@ -13,7 +15,7 @@ import {
   type BalanceCache,
   type BalanceErrorKind,
 } from "./balance.js"
-import { readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
+import { readCodexAliasAccounts, readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
 import {
   billingState,
   countdown,
@@ -36,7 +38,11 @@ const CODEX_BAR_WIDTH = 10
 const CODEX_GAP = 1
 const CODEX_TITLE = "Codex Usage"
 const CODEX_ACCOUNT_LABEL_WIDTH = 8
+const CODEX_ALIAS_WIDTH = 12
+const CODEX_HEADER_WIDTH = 32
+const CODEX_HEADER_CHROME_WIDTH = 5 // Two arrows and three gaps.
 const SWITCH_VIEW_COMMAND = "deepseek-balance.switch-view"
+const RENAME_CODEX_ALIAS_COMMAND = "deepseek-balance.codex-alias"
 
 type ViewState =
   | { status: "loading" }
@@ -46,6 +52,25 @@ type ViewState =
 
 type CacheStore = {
   cache: BalanceCache | null
+}
+
+type AliasStore = { aliases: Record<string, string> }
+const estimatedLabelWidth = (label: string) => [...label].reduce((width, char) => width + (char <= "\x7e" ? 1 : 2), 0)
+
+function labelWidth(label: string, renderer: Context["renderer"] | undefined): number {
+  if (!renderer || /^[\x20-\x7e]*$/.test(label)) return estimatedLabelWidth(label)
+  const buffer = TextBuffer.create(renderer.widthMethod, renderer.nativeScene)
+  try {
+    buffer.setText(label)
+    const view = TextBufferView.create(buffer)
+    try {
+      return view.measureForDimensions(0, 0)?.widthColsMax ?? estimatedLabelWidth(label)
+    } finally {
+      view.destroy()
+    }
+  } finally {
+    buffer.destroy()
+  }
 }
 
 function formatAge(updatedAt: number, now: Date): string {
@@ -160,12 +185,13 @@ function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Co
  * Starts the sidebar widget. Only the TUI entrypoint calls this function; the
  * server entrypoint stays a no-op and never imports this module statically.
  */
-export const start = (context: Context, readUsage = readCodexUsage) => {
+export const start = (context: Context, readUsage = readCodexUsage, readAliasAccounts = readCodexAliasAccounts) => {
   const version = readPluginVersion()
   const [stored, updateStored] = context.storage.store<CacheStore>(STORAGE_KEY, {
     initial: { cache: null },
   })
   const cached = stored.cache
+  const [aliasStore, updateAliases] = context.storage.store<AliasStore>("codex-aliases", { initial: { aliases: {} } })
   const initial: ViewState = isBalanceCache(cached)
     ? { status: "stale", balance: cached.balance, updatedAt: cached.updatedAt }
     : { status: "loading" }
@@ -186,21 +212,29 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     return current?.status === "ready" ? current.accounts : []
   }
   const account = () => accounts()[view() - 1]
+  const aliasFor = (id?: string) => id ? aliasStore.aliases?.[id] : undefined
+  const accountLabel = (account: { id?: string; label: string }) => aliasFor(account.id) ?? account.label
   const usageTitle = () => {
     if (!codexView()) return "DeepSeek Usage"
     const selected = account()
     const pool = accounts()
-    if (!selected || pool.length === 1) return CODEX_TITLE
-    // Leave room for both arrows and the version in the compact sidebar.
-    const width = [...selected.label].reduce((total, char) => total + (char <= "\x7e" ? 1 : 2), 0)
-    return width > CODEX_ACCOUNT_LABEL_WIDTH || pool.some((other) => other !== selected && other.label === selected.label)
-      ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${selected.label}`
+    if (!selected) return CODEX_TITLE
+    const alias = aliasFor(selected.id)
+    if (pool.length === 1 && !alias) return CODEX_TITLE
+    const label = accountLabel(selected)
+    const maxWidth = alias ? CODEX_ALIAS_WIDTH : CODEX_ACCOUNT_LABEL_WIDTH
+    return labelWidth(label, context.renderer) > maxWidth || pool.some((other) => other !== selected && accountLabel(other) === label)
+      ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${label}`
   }
+  const showHeaderStatus = () => !codexView() || Boolean(version &&
+    labelWidth(usageTitle(), context.renderer) + CODEX_HEADER_CHROME_WIDTH + version.length <= CODEX_HEADER_WIDTH)
   const usage = (): CodexUsage | undefined => {
     const current = quota()
     return current?.status === "ready" ? account()?.usage ?? { status: "unavailable" } : current
   }
   let quotaController: AbortController | undefined
+  let aliasController: AbortController | undefined
+  let reloadAliases = false
   let quotaExpiresAt = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -214,13 +248,19 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     const controller = new AbortController()
     quotaController = controller
     try {
-      const result = await readUsage({ signal: controller.signal })
+      const identifyAccounts = Object.keys(aliasStore.aliases ?? {}).length > 0
+      const result = await readUsage({ signal: controller.signal, identifyAccounts })
       if (!disposed && result.status !== "aborted") setQuota(result)
     } catch {
       if (!disposed) setQuota({ status: "unavailable" })
     } finally {
       quotaExpiresAt = Date.now() + CODEX_REFRESH_MS
       quotaController = undefined
+      if (reloadAliases) {
+        reloadAliases = false
+        quotaExpiresAt = 0
+        void refreshQuota()
+      }
     }
   }
 
@@ -231,6 +271,57 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     void refreshQuota()
   }
 
+  const renameCodexAlias = async () => {
+    if (disposed || aliasController) return
+    const controller = new AbortController()
+    aliasController = controller
+    const dialog = context.ui.dialog
+    const alert = (message: string) => dialog.alert({ title: "Rename Codex alias", message })
+    try {
+      const pool = await readAliasAccounts({ signal: controller.signal })
+      if (disposed || pool.status === "aborted") return
+      if (pool.status === "missing") return await alert("Install oc-codex-multi-auth and make it available on PATH.")
+      if (pool.status === "login") return await alert("No Codex accounts are configured in the pool.")
+      if (pool.status !== "ready") return await alert("Could not read the Codex account pool.")
+      if (!pool.accounts.length) return await alert("Could not identify an account by a unique email in a complete pool report.")
+      const id = await dialog.select({ title: "Choose a Codex account", options: pool.accounts.map((account) => ({
+        value: account.id, title: accountLabel(account), description: account.email,
+      })) })
+      if (disposed || !id || !pool.accounts.some((account) => account.id === id)) return
+      const input = await dialog.prompt({ title: "Codex alias", description: `Use a short name (up to ${CODEX_ALIAS_WIDTH} columns).`, value: aliasFor(id) })
+      if (disposed || input === undefined) return
+      const alias = input.trim()
+      if (!alias) {
+        await updateAliases((draft) => { delete draft.aliases?.[id] })
+        return
+      }
+      if (/[@\p{C}\p{Zl}\p{Zp}]/u.test(alias) || labelWidth(alias, context.renderer) > CODEX_ALIAS_WIDTH) {
+        return await alert(`Enter an alias up to ${CODEX_ALIAS_WIDTH} columns without an email address or control characters.`)
+      }
+      // A complete picker report can still yield a partial quota report with no identities.
+      let identifiedQuota: Quota | undefined
+      if (!accounts().some((account) => account.id === id)) {
+        const result = await readUsage({ signal: controller.signal, identifyAccounts: true })
+        if (disposed || result.status === "aborted") return
+        if (result.status !== "ready" || !result.accounts.some((account) => account.id === id)) {
+          return await alert("Could not match this account to the quota report. Its alias was not saved.")
+        }
+        identifiedQuota = result
+      }
+      await updateAliases((draft) => { (draft.aliases ??= {})[id] = alias })
+      if (disposed || !identifiedQuota) return
+      if (quotaController) reloadAliases = true
+      else {
+        setQuota(identifiedQuota)
+        quotaExpiresAt = Date.now() + CODEX_REFRESH_MS
+      }
+    } catch {
+      if (!disposed) await alert("Could not rename the Codex alias.")
+    } finally {
+      aliasController = undefined
+    }
+  }
+
   context.keymap.layer(() => ({
     bindings: [SWITCH_VIEW_COMMAND],
     commands: [{
@@ -239,6 +330,18 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
       bind: "alt+u",
       palette: true,
       run: switchView,
+    }],
+  }))
+
+  context.keymap.layer(() => ({
+    mode: "global",
+    commands: [{
+      id: RENAME_CODEX_ALIAS_COMMAND,
+      title: "Rename Codex alias",
+      group: "Deepseek Usage",
+      palette: true,
+      slash: { name: "codex-alias" },
+      run: renameCodexAlias,
     }],
   }))
 
@@ -474,7 +577,7 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
               <strong>{usageTitle()}</strong>
             </text>
             {arrow("›")}
-            {!codexView() || version ? (
+            {showHeaderStatus() ? (
               <text fg={codexView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
                 {codexView() ? version : statusText()}
               </text>
@@ -492,6 +595,7 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     if (clockTimer) clearTimeout(clockTimer)
     controller?.abort()
     quotaController?.abort()
+    aliasController?.abort()
     offIdle()
     unregister()
   }

@@ -6,7 +6,10 @@ import { tmpdir } from "node:os"
 import { delimiter, dirname, join } from "node:path"
 import test from "node:test"
 
-const { readCodexUsage } = await import(new URL("../dist/codex.js", import.meta.url).href)
+const { readCodexAliasAccounts, readCodexUsage } = await import(new URL("../dist/codex.js", import.meta.url).href)
+
+// Test the default local path here; the subprocess fixture opts into keychain separately.
+delete process.env.CODEX_KEYCHAIN
 
 function launch(report: unknown, exitCode = 0) {
   return spawn(process.execPath, ["-e", `
@@ -57,6 +60,117 @@ test("reads the 30-day quota and reset from a Free account", async () => {
   ] })
 })
 
+test("keeps alias identity independent of account order and excludes ambiguous emails", async () => {
+  const storagePath = join(tmpdir(), "codex-pool.json")
+  const personal = { index: 2, label: "Personal", email: "Personal@example.com", limits: [] }
+  const first = { command: "list", accounts: [
+    { ...personal, enabled: true },
+    { index: 0, label: "Work", email: "work@example.com", enabled: true },
+    { index: 1, label: "Team", email: "WORK@example.com", enabled: true },
+  ], storagePath, totalAccounts: 3, shownAccounts: 3 }
+  const picker = await readCodexAliasAccounts({ start: () => launch(first) })
+  assert.equal(picker.status, "ready")
+  assert.equal(picker.accounts.length, 1)
+  const [{ id }] = picker.accounts
+  assert.match(id, /^[a-f0-9]{64}$/)
+  assert.deepEqual(picker.accounts, [{ id, label: "Personal", email: "Personal@example.com" }])
+
+  const second = { ...report([{ ...personal, index: 0 }]), storagePath, totalAccounts: 1, shownAccounts: 1 }
+  assert.deepEqual(await readCodexUsage({ start: () => launch(second), identifyAccounts: true }), {
+    status: "ready", accounts: [{ id, label: "Personal", usage: { status: "ready", windows: [] } }],
+  })
+  assert.deepEqual(await readCodexUsage({ start: () => launch(second) }), {
+    status: "ready", accounts: [{ label: "Personal", usage: { status: "ready", windows: [] } }],
+  })
+  const otherPool = await readCodexAliasAccounts({ start: () => launch({ ...first, storagePath: `${storagePath}.other` }) })
+  assert.equal(otherPool.status, "ready")
+  assert.notEqual(otherPool.accounts[0].id, id)
+  const disabledPool = { ...first, accounts: first.accounts.map((entry, index) => ({ ...entry, enabled: index !== 2 })) }
+  const disabledPicker = await readCodexAliasAccounts({ start: () => launch(disabledPool) })
+  assert.equal(disabledPicker.status, "ready")
+  assert.deepEqual(disabledPicker.accounts.map((account: { id?: string }) => account.id), [id])
+})
+
+test("does not bind a mailbox to a workspace from a partial limits report", async () => {
+  for (const index of [0, 1]) {
+    const data = {
+      ...report([{ index, label: "a@b.co", email: "same@example.test", enabled: true, limits: [] }]),
+      storagePath: join(tmpdir(), "pool.json"), totalAccounts: 2, shownAccounts: 1,
+    }
+    assert.deepEqual(await readCodexAliasAccounts({ start: () => launch({ ...data, command: "list" }) }), { status: "ready", accounts: [] })
+    assert.deepEqual(await readCodexUsage({ start: () => launch(data), identifyAccounts: true }), {
+      status: "ready", accounts: [{ label: `Account ${index + 1}`, usage: { status: "ready", windows: [] } }],
+    })
+  }
+})
+
+test("a disabled account does not block aliases for enabled accounts", async () => {
+  const result = await readCodexAliasAccounts({ start: () => launch({
+    command: "list", storagePath: join(tmpdir(), "pool.json"), totalAccounts: 2, shownAccounts: 2,
+    accounts: [
+      { index: 0, label: "Work", email: "work@example.test", enabled: true },
+      { index: 1, label: "Disabled", email: "disabled@example.test", enabled: false },
+    ],
+  }) })
+  assert.equal(result.status, "ready")
+  assert.equal(result.accounts.length, 1)
+  assert.equal(result.accounts[0].email, "work@example.test")
+})
+
+test("preserves upstream handles without rendering email-valued labels", async () => {
+  const quota = await readCodexUsage({ start: () => launch(report([
+    { index: 0, label: "a@b.co", limits: [] },
+    { index: 1, label: "@oncall", limits: [] },
+    { index: 2, label: "Work (a@b.co)", limits: [] },
+    { index: 3, label: "backup@", limits: [] },
+    { index: 4, label: "\"a\"@x.co", limits: [] },
+    { index: 5, label: "[Work]", limits: [] },
+    { index: 6, label: "QA  EU", limits: [] },
+  ])) })
+  assert.equal(quota.status, "ready")
+  assert.deepEqual(quota.accounts.map((account: { label: string }) => account.label), [
+    "Account 1", "@oncall", "Work", "backup@", "Account 5", "[Work]", "QA  EU",
+  ])
+})
+
+test("quota identities follow both mailboxes when picker slots swap", async () => {
+  const pool = {
+    storagePath: join(tmpdir(), "two-mailbox-pool.json"),
+    totalAccounts: 2,
+    shownAccounts: 2,
+  }
+  const rows = ["one@example.invalid", "two@example.invalid"].map((email, index) => ({
+    index, email, label: email, enabled: true, limits: [],
+  }))
+  const picker = await readCodexAliasAccounts({
+    start: () => launch({ ...pool, command: "list", accounts: rows }),
+  })
+  assert.equal(picker.status, "ready")
+  assert.equal(picker.accounts.length, 2)
+  const [first, second] = picker.accounts
+  assert.notEqual(first.id, second.id)
+
+  const swapped = {
+    ...pool, command: "limits",
+    accounts: rows.map((row) => ({ ...row, index: 1 - row.index })),
+  }
+  const quota = await readCodexUsage({ identifyAccounts: true, start: () => launch(swapped) })
+  assert.equal(quota.status, "ready")
+  assert.deepEqual(quota.accounts.map((account: { id?: string }) => account.id), [second.id, first.id])
+  assert.ok(!JSON.stringify(quota).includes("@"))
+
+  const previous = process.env.CODEX_KEYCHAIN
+  try {
+    process.env.CODEX_KEYCHAIN = "1"
+    const keyed = await readCodexAliasAccounts({ start: () => launch(swapped) })
+    assert.equal(keyed.status, "ready")
+    assert.deepEqual(keyed.accounts.map((account: { id: string }) => account.id), [second.id, first.id])
+  } finally {
+    if (previous === undefined) delete process.env.CODEX_KEYCHAIN
+    else process.env.CODEX_KEYCHAIN = previous
+  }
+})
+
 test("distinguishes an empty pool, an empty account, missing CLI, and invalid output", async () => {
   assert.deepEqual(await readCodexUsage({ start: () => launch(report([])) }), { status: "login" })
   assert.deepEqual(await readCodexUsage({ start: () => launch(report([
@@ -89,19 +203,40 @@ fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({
   hasKey: Object.hasOwn(process.env, "DEEPSEEK_API_KEY"),
   paths: process.env.PATH.split(require("node:path").delimiter),
 }));
-console.log(JSON.stringify({ command: "limits", accounts: [] }));
+if (process.argv.includes("--include-sensitive") && fs.existsSync("legacy-cli")) {
+  console.log(JSON.stringify({ command: "limits", error: "Unknown option --include-sensitive" }));
+  process.exit(1);
+} else if (fs.existsSync("legacy-cli")) {
+  console.log(JSON.stringify({ command: "limits", accounts: [{ index: 0, label: "Personal", limits: [
+    { windowMinutes: 300, leftPercent: 80 },
+  ] }] }));
+} else console.log(JSON.stringify({ command: process.argv[2], accounts: [] }));
 `, { mode: 0o700 })
     const cli = spawn(process.execPath, ["--input-type=module", "-e", `
       import assert from "node:assert/strict";
-      import { readFileSync } from "node:fs";
+      import { readFileSync, writeFileSync } from "node:fs";
       import { isAbsolute } from "node:path";
-      import { readCodexUsage } from ${JSON.stringify(new URL("../dist/codex.js", import.meta.url).href)};
+      import { readCodexAliasAccounts, readCodexUsage } from ${JSON.stringify(new URL("../dist/codex.js", import.meta.url).href)};
       assert.deepEqual(await readCodexUsage(), { status: "login" });
       const { paths, ...invocation } = JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8"));
       assert.ok(paths.length > 0 && paths.every(isAbsolute));
       assert.deepEqual(invocation, {
         args: ["limits", "--json"], cwd: process.cwd(), pool: "1", hasKey: false,
       });
+      assert.deepEqual(await readCodexAliasAccounts(), { status: "login" });
+      assert.deepEqual(JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8")).args,
+        ["list", "--json", "--include-sensitive"]);
+      process.env.CODEX_KEYCHAIN = "1";
+      assert.deepEqual(await readCodexAliasAccounts(), { status: "login" });
+      assert.deepEqual(JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8")).args,
+        ["limits", "--json", "--include-sensitive"]);
+      writeFileSync("legacy-cli", "");
+      assert.deepEqual(await readCodexUsage({ identifyAccounts: true }), {
+        status: "ready", accounts: [{ label: "Personal", usage: { status: "ready", windows: [
+          { label: "5h", remainingPercent: 80 },
+        ] } }],
+      });
+      assert.deepEqual(JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8")).args, ["limits", "--json"]);
       process.env.PATH = "./relative-bin";
       assert.deepEqual(await readCodexUsage(), { status: "missing" });
     `], {

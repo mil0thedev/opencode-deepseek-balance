@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import type { KeymapLayer } from "@opencode/plugin/tui/context"
-import { testRender, type JSX } from "@opentui/solid"
+import type { Dialog, KeymapLayer } from "@opencode/plugin/tui/context"
+import { testRender, useRenderer, type JSX } from "@opentui/solid"
+import { createStore, produce } from "solid-js/store"
 import type { CodexWindow } from "../src/codex.js"
 
 process.env.DEEPSEEK_API_KEY = "sk-placeholder"
@@ -19,13 +20,31 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
   const originalFetch = globalThis.fetch
   let cleanup: (() => void) | undefined
   let render: (() => JSX.Element) | undefined
-  let keymap: KeymapLayer | undefined
+  const keymaps: KeymapLayer[] = []
   let reads = 0
+  let aliasReads = 0
+  let identityQuotaReads = 0
+  let aliasQuotaIdentityAvailable = true
+  let aliasStatus: "missing" | "ready" = "missing"
+  let aliasInput = "Sidework"
+  const aliasKey = "a".repeat(64)
+  const [aliasState, setAliasState] = createStore({ aliases: {} as Record<string, string> })
+  const alerts: string[] = []
+  const pickerEmails: string[] = []
+  const dialog = {
+    alert: async ({ message }) => { alerts.push(message) },
+    select: async ({ options }) => {
+      pickerEmails.push(...options.map((option) => option.description ?? ""))
+      return options[0]?.value
+    },
+    prompt: async () => aliasInput,
+  } satisfies Partial<Dialog>
   const balance = { is_available: true, balance_infos: [{ currency: "USD", total_balance: "9.98" }] }
   globalThis.fetch = async () => Response.json(balance)
   try {
     const ui = await testRender(() => {
       cleanup = start({
+        renderer: useRenderer(),
         theme: { text: {
           base: "#eeeeee", muted: "#999999",
           feedback: {
@@ -33,20 +52,28 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
             info: { base: "#0000ff" },
           },
         } },
-        storage: { store: () => [{ cache: null }, async () => {}] },
+        storage: { store: (key: string) => key === "codex-aliases"
+          ? [aliasState, async (update: (draft: typeof aliasState) => void) => setAliasState(produce(update))]
+          : [{ cache: null }, async () => {}] },
         data: { on: () => () => {} },
-        keymap: { layer: (factory: () => KeymapLayer) => { keymap = factory() } },
-        ui: { slot: (claim: { render: () => JSX.Element }) => {
+        keymap: { layer: (factory: () => KeymapLayer) => { keymaps.push(factory()) } },
+        ui: { dialog, slot: (claim: { render: () => JSX.Element }) => {
           render = claim.render
           return () => {}
         } },
-      }, async () => {
+      }, async (options: { identifyAccounts?: boolean } = {}) => {
         reads++
+        if (options.identifyAccounts) identityQuotaReads++
         if (!quotaWindows) return { status: "unavailable" }
-        const personal = { label: "Personal", usage: { status: "ready" as const, windows: quotaWindows } }
+        const personal = { ...(options.identifyAccounts && aliasQuotaIdentityAvailable ? { id: aliasKey } : {}), label: "Personal", usage: { status: "ready" as const, windows: quotaWindows } }
         return { status: "ready", accounts: multipleAccounts ? [personal, {
           label: "Work", usage: { status: "ready", windows: [{ ...hourlyWindow, remainingPercent: 20 }] },
         }, { label: "Team", usage: { status: "unavailable" } }] : [personal] }
+      }, async () => {
+        aliasReads++
+        return aliasStatus === "missing" ? { status: "missing" } : { status: "ready", accounts: [
+          { id: aliasKey, label: "Personal", email: "personal@example.com" },
+        ] }
       })
       return render?.()
     }, { width: 32, height: 9, useMouse: true })
@@ -61,6 +88,15 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
       const deepSeekHeader = ui.captureCharFrame().split("\n")[0]
       assert.match(deepSeekHeader, /DeepSeek Usage/)
       assert.equal(reads, 0)
+      const keymap = keymaps.find((layer) => layer.commands?.some((command) => command.bind === "alt+u"))
+      const aliasKeymap = keymaps.find((layer) => layer.commands?.some((command) => command.slash?.name === "codex-alias"))
+      assert.equal(aliasKeymap?.mode, "global")
+      const aliasCommand = aliasKeymap?.commands?.find((command) => command.slash?.name === "codex-alias")
+      assert.equal(aliasCommand?.palette, true)
+      assert.equal(aliasCommand?.group, "Deepseek Usage")
+      await aliasCommand?.run()
+      assert.match(alerts[0] ?? "", /Install oc-codex-multi-auth/)
+      assert.deepEqual(pickerEmails, [])
       await clickArrow()
       const quota = await ui.waitForFrame((frame) => frame.includes("70% left"))
       const lines = quota.split("\n")
@@ -190,6 +226,58 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         assert.match(withoutReset, /^30 Days\s+▪▪▪▪▪▪▪▪▪▪\s+100% left/m)
         assert.doesNotMatch(withoutReset, /Reset|→ Next/)
       })
+      await t.test("does not save an alias when the quota report cannot identify the account", async () => {
+        aliasStatus = "ready"
+        aliasQuotaIdentityAvailable = false
+        try {
+          await aliasCommand!.run()
+          assert.deepEqual(aliasState.aliases, {})
+          assert.match(alerts.at(-1) ?? "", /Could not match this account to the quota report/)
+        } finally {
+          aliasQuotaIdentityAvailable = true
+        }
+      })
+      await t.test("shows email only in the alias picker and updates a single-account footer", async () => {
+        aliasStatus = "ready"
+        const before = identityQuotaReads
+        pickerEmails.length = 0
+        await aliasCommand?.run()
+        assert.deepEqual(pickerEmails, ["personal@example.com"])
+        assert.deepEqual(aliasState.aliases, { [aliasKey]: "Sidework" })
+        assert.equal(identityQuotaReads, before + 1)
+        const aliased = await ui.waitForFrame((frame) => frame.includes("Codex Usage · Sidework"))
+        assert.doesNotMatch(aliased, /personal@example\.com/)
+        assert.equal(aliasReads, 3)
+      })
+      await t.test("renaming an identified account accepts accented aliases without refreshing its quota", async () => {
+        const before = reads
+        aliasInput = "ééééé"
+        await aliasCommand!.run()
+        assert.equal(aliasState.aliases[aliasKey], "ééééé")
+        assert.equal(reads, before)
+        assert.match(await ui.waitForFrame((frame) => frame.includes("Codex Usage · ééééé")), /100% left/)
+      })
+      await t.test("fits a twelve-column alias and both arrows on one line", async () => {
+        aliasInput = "LongWorkName"
+        await aliasCommand!.run()
+        assert.equal(aliasState.aliases[aliasKey], "LongWorkName")
+        const frame = await ui.waitForFrame((value) => value.includes("LongWorkName"))
+        const [header, quotaRow] = frame.split("\n")
+        assert.equal(header.trim(), "‹ Codex Usage · LongWorkName ›")
+        assert.match(quotaRow, /^30 Days .*100% left/)
+
+        aliasInput = "LongWorkNames"
+        await aliasCommand!.run()
+        assert.equal(aliasState.aliases[aliasKey], "LongWorkName")
+        assert.match(alerts.at(-1) ?? "", /12 columns/)
+      })
+      await t.test("clears a saved alias when the prompt is submitted empty", async () => {
+        aliasInput = ""
+        await aliasCommand!.run()
+        assert.equal(aliasState.aliases[aliasKey], undefined)
+        const frame = await ui.waitForFrame((value) => value.includes("Codex Usage ›"))
+        assert.doesNotMatch(frame, /LongWorkName/)
+      })
     } finally {
       cleanup?.()
       cleanup = undefined
@@ -219,7 +307,10 @@ test("Codex pool refresh and account names preserve navigable quota views", asyn
       theme: { text: { base: "#eeeeee", muted: "#999999", feedback: Object.fromEntries(
         ["error", "warning", "success", "info"].map((key) => [key, { base: "#eeeeee" }])) } },
       storage: { store: () => [{ cache: null }, async () => {}] }, data: { on: () => () => {} },
-      keymap: { layer: (factory: () => KeymapLayer) => { switchView = () => factory().commands!.find((command) => command.bind === "alt+u")!.run() } },
+      keymap: { layer: (factory: () => KeymapLayer) => {
+        const command = factory().commands?.find((command) => command.bind === "alt+u")
+        if (command) switchView = () => command.run()
+      } },
       ui: { slot: (claim: { render: () => JSX.Element }) => { render = claim.render; return () => {} } },
     }, () => pending = readCodexUsage({ start: () => spawn(process.execPath,
       ["-e", "process.stdout.write(process.argv[1])", JSON.stringify({ command: "limits", accounts: entries })],
