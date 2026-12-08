@@ -32,7 +32,7 @@ test("reads accounts and Codex windows from a partial limits report", async () =
   assert.deepEqual(await readCodexUsage({ start: () => child }), {
     status: "ready",
     accounts: [
-      { label: "Personal", usage: { status: "ready", windows: [
+      { label: "private@exam", isEmailPreview: true, usage: { status: "ready", windows: [
         { label: "5h", remainingPercent: 70, resetsAt: 1800000000 },
         { label: "Weekly", remainingPercent: 40 },
       ] } },
@@ -89,19 +89,23 @@ fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({
   hasKey: Object.hasOwn(process.env, "DEEPSEEK_API_KEY"),
   paths: process.env.PATH.split(require("node:path").delimiter),
 }));
+if (fs.existsSync("legacy-cli") && process.argv.includes("--include-sensitive")) process.exit(1);
 console.log(JSON.stringify({ command: "limits", accounts: [] }));
 `, { mode: 0o700 })
     const cli = spawn(process.execPath, ["--input-type=module", "-e", `
       import assert from "node:assert/strict";
-      import { readFileSync } from "node:fs";
+      import { readFileSync, writeFileSync } from "node:fs";
       import { isAbsolute } from "node:path";
       import { readCodexUsage } from ${JSON.stringify(new URL("../dist/codex.js", import.meta.url).href)};
       assert.deepEqual(await readCodexUsage(), { status: "login" });
       const { paths, ...invocation } = JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8"));
       assert.ok(paths.length > 0 && paths.every(isAbsolute));
       assert.deepEqual(invocation, {
-        args: ["limits", "--json"], cwd: process.cwd(), pool: "1", hasKey: false,
+        args: ["limits", "--json", "--include-sensitive"], cwd: process.cwd(), pool: "1", hasKey: false,
       });
+      writeFileSync("legacy-cli", "");
+      assert.deepEqual(await readCodexUsage(), { status: "login" });
+      assert.deepEqual(JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8")).args, ["limits", "--json"]);
       process.env.PATH = "./relative-bin";
       assert.deepEqual(await readCodexUsage(), { status: "missing" });
     `], {

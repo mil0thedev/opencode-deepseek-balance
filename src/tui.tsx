@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
+import { TextBuffer, TextBufferView } from "@opentui/core"
 import { For, createSignal } from "solid-js"
 import {
   BalanceError,
@@ -13,7 +14,7 @@ import {
   type BalanceCache,
   type BalanceErrorKind,
 } from "./balance.js"
-import { readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
+import { CODEX_EMAIL_PREVIEW_LENGTH, readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
 import {
   billingState,
   countdown,
@@ -37,6 +38,24 @@ const CODEX_GAP = 1
 const CODEX_TITLE = "Codex Usage"
 const CODEX_ACCOUNT_LABEL_WIDTH = 8
 const SWITCH_VIEW_COMMAND = "deepseek-balance.switch-view"
+
+const estimatedTitleWidth = (label: string) => [...label].reduce((width, char) => width + (char <= "\x7e" || char === "·" ? 1 : 2), 0)
+
+function titleWidth(label: string, renderer?: Context["renderer"]): number {
+  if (!renderer || /^[\x20-\x7e·]*$/.test(label)) return estimatedTitleWidth(label)
+  const buffer = TextBuffer.create(renderer.widthMethod, renderer.nativeScene)
+  try {
+    buffer.setText(label)
+    const view = TextBufferView.create(buffer)
+    try {
+      return view.measureForDimensions(0, 0)?.widthColsMax ?? estimatedTitleWidth(label)
+    } finally {
+      view.destroy()
+    }
+  } finally {
+    buffer.destroy()
+  }
+}
 
 type ViewState =
   | { status: "loading" }
@@ -186,16 +205,19 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
     return current?.status === "ready" ? current.accounts : []
   }
   const account = () => accounts()[view() - 1]
+  const previewRenderer = () => account()?.isEmailPreview ? context.renderer : undefined
   const usageTitle = () => {
     if (!codexView()) return "DeepSeek Usage"
     const selected = account()
     const pool = accounts()
-    if (!selected || pool.length === 1) return CODEX_TITLE
-    // Leave room for both arrows and the version in the compact sidebar.
-    const width = [...selected.label].reduce((total, char) => total + (char <= "\x7e" ? 1 : 2), 0)
-    return width > CODEX_ACCOUNT_LABEL_WIDTH || pool.some((other) => other !== selected && other.label === selected.label)
+    if (!selected || (pool.length === 1 && !selected.isEmailPreview)) return CODEX_TITLE
+    const maxWidth = selected.isEmailPreview ? CODEX_EMAIL_PREVIEW_LENGTH : CODEX_ACCOUNT_LABEL_WIDTH
+    const width = titleWidth(selected.label, previewRenderer())
+    return width > maxWidth || pool.some((other) => other !== selected && other.label === selected.label)
       ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${selected.label}`
   }
+  // Reserve two arrows and three gaps in the 32-column sidebar before adding a version.
+  const showHeaderStatus = () => !codexView() || Boolean(version && titleWidth(usageTitle(), previewRenderer()) + 5 + version.length <= 32)
   const usage = (): CodexUsage | undefined => {
     const current = quota()
     return current?.status === "ready" ? account()?.usage ?? { status: "unavailable" } : current
@@ -474,7 +496,7 @@ export const start = (context: Context, readUsage = readCodexUsage) => {
               <strong>{usageTitle()}</strong>
             </text>
             {arrow("›")}
-            {!codexView() || version ? (
+            {showHeaderStatus() ? (
               <text fg={codexView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
                 {codexView() ? version : statusText()}
               </text>

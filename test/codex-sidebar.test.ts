@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { KeymapLayer } from "@opencode/plugin/tui/context"
-import { testRender, type JSX } from "@opentui/solid"
+import { testRender, useRenderer, type JSX } from "@opentui/solid"
 import type { CodexWindow } from "../src/codex.js"
 
 process.env.DEEPSEEK_API_KEY = "sk-placeholder"
@@ -16,6 +16,7 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
   const weeklyWindow: CodexWindow = { label: "Weekly", remainingPercent: 40, resetsAt: now + 277_200 }
   let quotaWindows: CodexWindow[] | undefined = [hourlyWindow, weeklyWindow]
   let multipleAccounts = false
+  let emailPreview: string | undefined
   const originalFetch = globalThis.fetch
   let cleanup: (() => void) | undefined
   let render: (() => JSX.Element) | undefined
@@ -26,6 +27,7 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
   try {
     const ui = await testRender(() => {
       cleanup = start({
+        renderer: useRenderer(),
         theme: { text: {
           base: "#eeeeee", muted: "#999999",
           feedback: {
@@ -43,7 +45,10 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
       }, async () => {
         reads++
         if (!quotaWindows) return { status: "unavailable" }
-        const personal = { label: "Personal", usage: { status: "ready" as const, windows: quotaWindows } }
+        const personal = {
+          label: emailPreview ?? "Personal", isEmailPreview: Boolean(emailPreview),
+          usage: { status: "ready" as const, windows: quotaWindows },
+        }
         return { status: "ready", accounts: multipleAccounts ? [personal, {
           label: "Work", usage: { status: "ready", windows: [{ ...hourlyWindow, remainingPercent: 20 }] },
         }, { label: "Team", usage: { status: "unavailable" } }] : [personal] }
@@ -189,6 +194,18 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         const withoutReset = await ui.waitForFrame((frame) => frame.includes("100% left"))
         assert.match(withoutReset, /^30 Days\s+▪▪▪▪▪▪▪▪▪▪\s+100% left/m)
         assert.doesNotMatch(withoutReset, /Reset|→ Next/)
+      })
+      await t.test("shows the complete twelve-character email preview with both arrows", async () => {
+        emailPreview = "private@exam"
+        await refreshWith([hourlyWindow])
+        const frame = await ui.waitForFrame((value) => value.includes("70% left"))
+        assert.equal(frame.split("\n")[0].trim(), "‹ Codex Usage · private@exam ›")
+      })
+      await t.test("keeps a twelve-character accented preview and both arrows", async () => {
+        emailPreview = "josé@example"
+        await refreshWith([hourlyWindow])
+        const frame = await ui.waitForFrame((value) => value.includes("70% left"))
+        assert.equal(frame.split("\n")[0].trim(), "‹ Codex Usage · josé@example ›")
       })
     } finally {
       cleanup?.()
