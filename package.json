@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "opencode-deepseek-balance",
-  "version": "0.5.0",
-  "description": "DeepSeek balance and peak/off-peak pricing in your OpenCode v2 TUI sidebar.",
+  "version": "0.5.5",
+  "description": "DeepSeek balance and Codex quota in your OpenCode v2 TUI sidebar.",
   "type": "module",
   "license": "MIT",
   "author": "MiloTheDev (https://github.com/mil0thedev)",
@@ -31,6 +31,7 @@
     "dist",
     "src",
     "assets",
+    "docs",
     "README.md",
     "README.es.md",
     "FUTURES.md",

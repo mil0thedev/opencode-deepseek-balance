@@ -3,8 +3,8 @@
 Working document for `opencode-deepseek-balance`. The vision is to move from a balance widget to a **DeepSeek spend control center**: balance, trend, per-session spend, budget, holidays, and alerts.
 
 - Baseline: `0.3.0`.
-- Current release: `0.5.0`.
-- Scope of this release: optional ChatGPT/Codex subscription quota view beside DeepSeek, with clickable and keyboard switching.
+- Release: `0.5.5`.
+- Scope of this release: optional multi-account Codex quota beside DeepSeek, with a short email preview and clickable or keyboard switching.
 - Product features remain documented and marked as pending.
 - Legend: `[x]` implemented, `[ ]` pending.
 
@@ -96,6 +96,14 @@ Working document for `opencode-deepseek-balance`. The vision is to move from a b
 - [ ] Show current DeepSeek rates.
 - [ ] Show cache hit rate and estimated savings.
 - [ ] Add a manual refresh button or command with a spinner and toast.
+
+### Codex account alias picker
+
+- [ ] Add a picker to edit local display aliases without changing the upstream account label.
+- [ ] Keep the account metadata used by `/codex-alias` in a short-lived, in-memory cache (suggested TTL: 30 seconds) and refresh it in the background so opening the picker can use the latest cached list immediately.
+- [ ] On a cold start, show a loading state while the first local account-list read runs. Do not read email addresses directly from disk or persist them there.
+- [ ] Revalidate the selected account against a fresh pool before saving an alias. If it was deleted, discard the stale selection and refresh the picker instead of assigning the alias to another account.
+- [ ] Keep keychain-backed account discovery on its existing compatible path.
 
 ### Spend and budget
 

@@ -3,8 +3,8 @@
 Documento de trabajo de `opencode-deepseek-balance`. La visión es pasar de un widget de saldo a un **centro de control de gasto DeepSeek**: saldo, tendencia, gasto por sesión, presupuesto, feriados y alertas.
 
 - Baseline: `0.3.0`.
-- Entrega actual: `0.5.0`.
-- Alcance de esta entrega: vista opcional de la cuota de suscripción de ChatGPT/Codex junto a DeepSeek, con cambio por clic y teclado.
+- Entrega: `0.5.5`.
+- Alcance de esta entrega: cuotas opcionales de varias cuentas Codex junto a DeepSeek, con una vista abreviada del correo y cambio mediante clic o teclado.
 - Las features de producto quedan documentadas y marcadas como pendientes.
 - Leyenda: `[x]` implementado, `[ ]` pendiente.
 
@@ -96,6 +96,14 @@ Documento de trabajo de `opencode-deepseek-balance`. La visión es pasar de un w
 - [ ] Mostrar tarifas actuales de DeepSeek.
 - [ ] Mostrar tasa de acierto de caché y ahorro estimado.
 - [ ] Añadir un botón o comando de refresco manual con spinner y toast.
+
+### Selector de alias de cuentas de Codex
+
+- [ ] Añadir un selector para editar alias locales sin cambiar la etiqueta de la cuenta original.
+- [ ] Mantener los metadatos de las cuentas que usa `/codex-alias` en una caché temporal en memoria (TTL sugerido: 30 segundos). Actualizarla en segundo plano para abrir el selector con la última lista disponible.
+- [ ] En la primera apertura, mostrar un estado de carga mientras se obtiene la lista local de cuentas. No leer correos directamente desde el disco ni guardarlos allí.
+- [ ] Volver a comprobar que la cuenta seleccionada esté en el grupo antes de guardar un alias. Si se eliminó, descartar la selección y actualizar el selector en lugar de asignar el alias a otra cuenta.
+- [ ] Mantener la ruta de consulta compatible con cuentas almacenadas en el llavero.
 
 ### Gasto y presupuesto
 
