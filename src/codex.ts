@@ -12,12 +12,14 @@ export type CodexWindow = {
 
 type Unavailable = { status: "missing" | "login" | "unavailable" | "aborted" }
 export type CodexUsage = { status: "ready"; windows: CodexWindow[] } | Unavailable
-type CodexAccount = { label: string; usage: CodexUsage }
+type CodexAccount = { label: string; usage: CodexUsage; isEmailPreview?: true }
 type CodexPool = { status: "ready"; accounts: CodexAccount[] } | Unavailable
 
 type LimitsProcess = ChildProcessByStdio<null, Readable, null>
 const MAX_OUTPUT = 1024 * 1024
 const CLOSE_GRACE_MS = 1_000
+const TIMEOUT_MS = 5_000
+export const CODEX_EMAIL_PREVIEW_LENGTH = 12
 
 function record(value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return
@@ -40,7 +42,7 @@ function readWindows(limits: unknown[]): CodexWindow[] {
   return windows
 }
 
-function readPool(value: unknown): CodexPool {
+function readPool(value: unknown, includeEmail: boolean): CodexPool {
   const report = record(value)
   if (report?.command !== "limits" || report.error || !Array.isArray(report.accounts)) {
     return { status: "unavailable" }
@@ -54,12 +56,15 @@ function readPool(value: unknown): CodexPool {
     if (!entry || typeof index !== "number" || !Number.isSafeInteger(index) || index < 0 || accounts.has(index)) {
       return { status: "unavailable" }
     }
+    const email = includeEmail && typeof entry.email === "string" ? entry.email.trim() : ""
+    const preview = /^[^@\s\p{C}]+@[^@\s\p{C}]+$/u.test(email)
+      ? [...email].slice(0, CODEX_EMAIL_PREVIEW_LENGTH).join("") : ""
     const name = typeof entry.label === "string" ? entry.label.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim() : ""
     const label = [...name].slice(0, 16).join("") || `Account ${index + 1}`
     const usage: CodexUsage = entry.error || entry.readFailure || !Array.isArray(entry.limits)
       ? { status: "unavailable" }
       : { status: "ready", windows: readWindows(entry.limits) }
-    accounts.set(index, { label, usage })
+    accounts.set(index, preview ? { label: preview, isEmailPreview: true, usage } : { label, usage })
   }
   return { status: "ready", accounts: [...accounts].sort(([a], [b]) => a - b).map(([, account]) => account) }
 }
@@ -73,7 +78,7 @@ function isFile(path: string, mode = constants.F_OK): boolean {
   }
 }
 
-function startLimits(): LimitsProcess | undefined {
+function startLimits(includeEmail: boolean): LimitsProcess | undefined {
   // Let the installed CLI resolve its own pool and keychain without inheriting API keys.
   const keys = [
     "PATH", "HOME", "USERPROFILE", "SystemRoot", "APPDATA", "LOCALAPPDATA", "LANG",
@@ -88,6 +93,7 @@ function startLimits(): LimitsProcess | undefined {
   const env = { ...Object.fromEntries(keys.map((name) => [name, process.env[name]])), PATH: dirs.join(delimiter) }
   const stdio = ["ignore", "pipe", "ignore"] as ["ignore", "pipe", "ignore"]
   const args = ["limits", "--json"]
+  if (includeEmail) args.push("--include-sensitive")
   // Preserve POSIX PATH order and filesystem resolution after filtering out relative entries.
   if (!windows) return spawn("oc-codex-multi-auth", args, { env, stdio })
 
@@ -110,11 +116,19 @@ type ReadCodexUsageOptions = {
   start?: () => LimitsProcess | undefined
 }
 
-export async function readCodexUsage({ signal, timeoutMs = 5_000, start = startLimits }: ReadCodexUsageOptions = {}): Promise<CodexPool> {
+export async function readCodexUsage(options: ReadCodexUsageOptions = {}): Promise<CodexPool> {
+  const deadline = performance.now() + (options.timeoutMs ?? TIMEOUT_MS)
+  const result = await readLimits(options, true)
+  if (options.start || result.status !== "unavailable") return result
+  const timeoutMs = deadline - performance.now()
+  return timeoutMs > 0 ? readLimits({ ...options, timeoutMs }, false) : result
+}
+
+async function readLimits({ signal, timeoutMs = TIMEOUT_MS, start }: ReadCodexUsageOptions, includeEmail: boolean): Promise<CodexPool> {
   if (signal?.aborted) return { status: "aborted" }
   let child: LimitsProcess | undefined
   try {
-    child = start()
+    child = start ? start() : startLimits(includeEmail)
   } catch {
     return { status: "unavailable" }
   }
@@ -143,7 +157,7 @@ export async function readCodexUsage({ signal, timeoutMs = 5_000, start = startL
     child.once("error", (error: NodeJS.ErrnoException) => {
       // POSIX PATH lookup can return EACCES when no candidate can be executed.
       const missing = error.code === "ENOENT" ||
-        (error.code === "EACCES" && start === startLimits && process.platform !== "win32")
+        (error.code === "EACCES" && !start && process.platform !== "win32")
       finish({ status: missing ? "missing" : "unavailable" })
     })
     child.once("close", (code) => {
@@ -151,7 +165,7 @@ export async function readCodexUsage({ signal, timeoutMs = 5_000, start = startL
       if (completed) return
       try {
         // Exit 1 can carry good quota for some accounts and errors for others.
-        finish(code === 0 || code === 1 ? readPool(JSON.parse(output)) : { status: "unavailable" })
+        finish(code === 0 || code === 1 ? readPool(JSON.parse(output), includeEmail) : { status: "unavailable" })
       } catch {
         finish({ status: "unavailable" })
       }
