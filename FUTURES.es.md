@@ -97,6 +97,13 @@ Documento de trabajo de `opencode-deepseek-balance`. La visión es pasar de un w
 - [ ] Mostrar tasa de acierto de caché y ahorro estimado.
 - [ ] Añadir un botón o comando de refresco manual con spinner y toast.
 
+### Selector de alias de cuentas de Codex
+
+- [ ] Mantener los metadatos de las cuentas que usa `/codex-alias` en una caché temporal en memoria (TTL sugerido: 30 segundos). Actualizarla en segundo plano para abrir el selector con la última lista disponible.
+- [ ] En la primera apertura, mostrar un estado de carga mientras se obtiene la lista local de cuentas. No leer correos directamente desde el disco ni guardarlos allí.
+- [ ] Volver a comprobar que la cuenta seleccionada esté en el grupo antes de guardar un alias. Si se eliminó, descartar la selección y actualizar el selector en lugar de asignar el alias a otra cuenta.
+- [ ] Mantener la ruta de consulta compatible con cuentas almacenadas en el llavero.
+
 ### Gasto y presupuesto
 
 - [ ] Gasto de la sesión actual usando `context.data.session.cost`.

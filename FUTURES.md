@@ -97,6 +97,13 @@ Working document for `opencode-deepseek-balance`. The vision is to move from a b
 - [ ] Show cache hit rate and estimated savings.
 - [ ] Add a manual refresh button or command with a spinner and toast.
 
+### Codex account alias picker
+
+- [ ] Keep the account metadata used by `/codex-alias` in a short-lived, in-memory cache (suggested TTL: 30 seconds) and refresh it in the background so opening the picker can use the latest cached list immediately.
+- [ ] On a cold start, show a loading state while the first local account-list read runs. Do not read email addresses directly from disk or persist them there.
+- [ ] Revalidate the selected account against a fresh pool before saving an alias. If it was deleted, discard the stale selection and refresh the picker instead of assigning the alias to another account.
+- [ ] Keep keychain-backed account discovery on its existing compatible path.
+
 ### Spend and budget
 
 - [ ] Current session spend using `context.data.session.cost`.
