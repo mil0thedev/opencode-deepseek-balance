@@ -185,10 +185,12 @@ function CodexQuota(props: {
             <text fg={props.theme.text.muted} width={CODEX_LABEL_WIDTH} flexShrink={0}>
               {window.label === "5h" ? "5 Hours" : window.label}
             </text>
-            <text fg={props.accent ?? props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0}>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0} opacity={props.accent ? 0.6 : 1}>
               {quotaBar(window)}
             </text>
-            <text fg={props.accent ?? props.theme.text.feedback.info.base}>{window.remainingPercent}% left</text>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base} opacity={props.accent ? 0.6 : 1}>
+              {window.remainingPercent}% left
+            </text>
           </box>
         )}
       </For>
@@ -690,7 +692,7 @@ export const start = (
             ) : null}
           </box>
           {opencodeView()
-            ? <CodexQuota usage={openCodeUsage()} now={now()} theme={theme} accent={theme.text.muted} variant="opencode" />
+            ? <CodexQuota usage={openCodeUsage()} now={now()} theme={theme} accent={theme.text.action.primary.base} variant="opencode" />
             : codexView() ? <CodexQuota usage={usage()} now={now()} theme={theme} /> : deepSeekRows()}
         </box>
       )

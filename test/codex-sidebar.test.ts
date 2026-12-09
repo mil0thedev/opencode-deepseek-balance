@@ -522,7 +522,7 @@ test("caches the alias picker pool for 30 seconds with stale-while-revalidate", 
   }
 })
 
-test("appends the gray OpenCode Usage view after Codex accounts without changing Codex rendering", async (t) => {
+test("appends the accent-colored OpenCode Usage view after Codex accounts without changing Codex rendering", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T19:16:00Z") })
   const now = Date.now() / 1_000
   const hourlyWindow: CodexWindow = { label: "5h", remainingPercent: 70, resetsAt: now + 8_040 }
@@ -551,6 +551,7 @@ test("appends the gray OpenCode Usage view after Codex accounts without changing
         renderer: useRenderer(),
         theme: { text: {
           base: "#eeeeee", muted: "#999999",
+          action: { primary: { base: "#ff00ff" } },
           feedback: {
             error: { base: "#ff0000" }, warning: { base: "#ffff00" }, success: { base: "#00ff00" },
             info: { base: "#0000ff" },
@@ -606,7 +607,7 @@ test("appends the gray OpenCode Usage view after Codex accounts without changing
       openCodePending = undefined
       const openCodeFrame = await ui.waitForFrame((frame) => frame.includes("82% left"))
       const lines = openCodeFrame.split("\n")
-      await t.test("shows the OpenCode meters in gray with one-line Reset and Next rows", () => {
+      await t.test("shows the OpenCode meters in the theme primary color with one-line Reset and Next rows", () => {
         assert.match(lines[0], /^‹ OpenCode Usage › \d+\.\d+\.\d+\s*$/)
         assert.match(openCodeFrame, /^5 Hours\s+▪▪▪▪▪▪▪▪▫▫\s+82% left/m)
         assert.match(openCodeFrame, /^Weekly\s+▪▪▪▪▪▪▫▫▫▫\s+61% left/m)
@@ -619,8 +620,8 @@ test("appends the gray OpenCode Usage view after Codex accounts without changing
         assert.match(nextLines[0], /^→ Next\s+17:28 · Sat · 01 Jan\s*$/)
         assert.doesNotMatch(nextLines[0], /01 Jan \d{2}:\d{2}|30d ·/)
         const hourly = ui.captureSpans().lines[lines.findIndex((line) => line.startsWith("5 Hours"))]
-        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [153, 153, 153])
-        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [153, 153, 153])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [153, 0, 153])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [153, 0, 153])
       })
 
       await clickArrow()

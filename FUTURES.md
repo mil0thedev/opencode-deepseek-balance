@@ -106,7 +106,7 @@ Working document for `opencode-deepseek-balance`. The vision is to move from a b
 
 ### OpenCode Usage
 
-- [x] **OpenCode Go quota view.** The cycle is DeepSeek → Codex accounts → `OpenCode Usage`. It shows `5 Hours`, `Weekly`, and `Monthly` meters in gray (`theme.text.muted`), with Reset and `→ Next` as one line each (weekly Next shows only the weekday; monthly Next shows only the date, e.g. `01 Jan`). It refreshes independently every 60 seconds, like the Codex quota.
+- [x] **OpenCode Go quota view.** The cycle is DeepSeek → Codex accounts → `OpenCode Usage`. It shows `5 Hours`, `Weekly`, and `Monthly` meters in the theme primary color (`theme.text.action.primary.base`) at 60% opacity, with Reset and `→ Next` as one line each (weekly Next shows only the weekday; monthly Next shows only the date, e.g. `01 Jan`). It refreshes independently every 60 seconds, like the Codex quota.
 - [x] **Token resolution.** `OPENCODE_API_KEY` first, then the `opencode` entry of type `api`/`key` in `auth.json`, then the active credential from `client.credential.list()` (OAuth `access` until it expires; expired OAuth shows `Reconnect OpenCode` without refreshing). The token is sent only to `opencode.ai` and is never logged or persisted. States: `No OpenCode credentials`, `Reconnect OpenCode`, `No OpenCode Go plan`, `Quota unavailable`.
 - [ ] **View-order picker mini-feature.** Let the user choose the display order of the sidebar views (DeepSeek, Codex accounts, OpenCode) instead of the fixed cycle.
 - [ ] **Multi-account OpenCode.** Browse several OpenCode accounts one at a time, like multi-account Codex, instead of only the active credential.

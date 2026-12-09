@@ -39,7 +39,7 @@ Sign in to DeepSeek in OpenCode, or set `DEEPSEEK_API_KEY`, then run `/reload` i
 - DeepSeek balance from the official API, with the last known value kept visible during connection failures.
 - Peak, off-peak, and Chinese holiday pricing, with a countdown to the next billing window.
 - Read-only quota views for multiple Codex accounts, one account at a time, including Free-tier 30-day windows.
-- An `OpenCode Usage` view at the end of the cycle with the OpenCode Go 5-hour, weekly, and monthly windows (gray meters, one combined Reset and `→ Next` row).
+- An `OpenCode Usage` view at the end of the cycle with the OpenCode Go 5-hour, weekly, and monthly windows (meters in the dimmed theme primary color, one combined Reset and `→ Next` row).
 - Automatic refresh, request timeouts, cancellation, and backoff for transient errors.
 - Click the sidebar arrows or press **Alt+U** to switch views. This is display-only: it does not change the active model or account.
 

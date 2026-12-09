@@ -39,7 +39,7 @@ Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `
 - Saldo de DeepSeek desde su API oficial; conserva el último valor conocido durante fallos de conexión.
 - Ventanas pico, valle y feriados chinos, con cuenta regresiva al próximo cambio.
 - Cuotas de varias cuentas de Codex en modo de solo lectura, una cuenta por vista, incluidas las ventanas de 30 días del plan Free.
-- Una vista `OpenCode Usage` al final del ciclo con las ventanas de 5 horas, semanal y mensual de OpenCode Go (medidores grises y una sola fila combinada de Reset y `→ Next`).
+- Una vista `OpenCode Usage` al final del ciclo con las ventanas de 5 horas, semanal y mensual de OpenCode Go (medidores en el color primario del tema atenuado y una sola fila combinada de Reset y `→ Next`).
 - Actualización automática, timeout, cancelación y reintentos con backoff.
 - Haz clic en las flechas o presiona **Alt+U** para alternar las vistas. Es solo visual: no cambia la cuenta ni el modelo activos.
 
