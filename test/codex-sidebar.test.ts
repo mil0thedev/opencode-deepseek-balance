@@ -620,8 +620,8 @@ test("appends the accent-colored OpenCode Usage view after Codex accounts withou
         assert.match(nextLines[0], /^→ Next\s+17:28 · Sat · 01 Jan\s*$/)
         assert.doesNotMatch(nextLines[0], /01 Jan \d{2}:\d{2}|30d ·/)
         const hourly = ui.captureSpans().lines[lines.findIndex((line) => line.startsWith("5 Hours"))]
-        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [153, 0, 153])
-        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [153, 0, 153])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [204, 0, 204])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [204, 0, 204])
       })
 
       await clickArrow()

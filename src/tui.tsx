@@ -185,10 +185,10 @@ function CodexQuota(props: {
             <text fg={props.theme.text.muted} width={CODEX_LABEL_WIDTH} flexShrink={0}>
               {window.label === "5h" ? "5 Hours" : window.label}
             </text>
-            <text fg={props.accent ?? props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0} opacity={props.accent ? 0.6 : 1}>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0} opacity={props.accent ? 0.8 : 1}>
               {quotaBar(window)}
             </text>
-            <text fg={props.accent ?? props.theme.text.feedback.info.base} opacity={props.accent ? 0.6 : 1}>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base} opacity={props.accent ? 0.8 : 1}>
               {window.remainingPercent}% left
             </text>
           </box>
