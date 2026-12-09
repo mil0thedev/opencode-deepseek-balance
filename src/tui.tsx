@@ -31,13 +31,13 @@ const REFRESH_MS = 60_000
 const REFRESH_JITTER_MS = 5_000
 const CLOCK_MS = 30_000
 const CODEX_REFRESH_MS = 60_000
+const ALIAS_CACHE_MS = 30_000
 const STORAGE_KEY = "balance"
 const LABEL_WIDTH = 10
 const CODEX_LABEL_WIDTH = 7
 const CODEX_BAR_WIDTH = 10
 const CODEX_GAP = 1
 const CODEX_TITLE = "Codex Usage"
-const CODEX_ACCOUNT_LABEL_WIDTH = 8
 const CODEX_ALIAS_WIDTH = 12
 const CODEX_HEADER_WIDTH = 32
 const CODEX_HEADER_CHROME_WIDTH = 5 // Two arrows and three gaps.
@@ -222,8 +222,8 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     const alias = aliasFor(selected.id)
     if (pool.length === 1 && !alias) return CODEX_TITLE
     const label = accountLabel(selected)
-    const maxWidth = alias ? CODEX_ALIAS_WIDTH : CODEX_ACCOUNT_LABEL_WIDTH
-    return labelWidth(label, context.renderer) > maxWidth || pool.some((other) => other !== selected && accountLabel(other) === label)
+    // The 12-column budget fits the header for aliases and for fallback names like "Account 10".
+    return labelWidth(label, context.renderer) > CODEX_ALIAS_WIDTH || pool.some((other) => other !== selected && accountLabel(other) === label)
       ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${label}`
   }
   const showHeaderStatus = () => !codexView() || Boolean(version &&
@@ -234,6 +234,11 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
   }
   let quotaController: AbortController | undefined
   let aliasController: AbortController | undefined
+  // In-memory only: the pool carries email addresses, so it is never persisted to storage.
+  type AliasPool = Awaited<ReturnType<typeof readCodexAliasAccounts>>
+  let aliasCache: { pool: Extract<AliasPool, { status: "ready" }>; fetchedAt: number } | undefined
+  let aliasRefreshController: AbortController | undefined
+  let aliasRefreshPromise: Promise<void> | undefined
   let reloadAliases = false
   let quotaExpiresAt = 0
   let disposed = false
@@ -271,6 +276,36 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     void refreshQuota()
   }
 
+  const cacheAliasPool = (pool: AliasPool) => {
+    // Only a ready pool with accounts is cacheable; non-ready and empty pools
+    // must never replace (or become) the cached picker list.
+    if (pool.status === "ready" && pool.accounts.length) {
+      aliasCache = { pool, fetchedAt: Date.now() }
+    }
+  }
+
+  const refreshAliasCache = () => {
+    if (disposed || aliasRefreshPromise) return aliasRefreshPromise
+    const refreshController = new AbortController()
+    aliasRefreshController = refreshController
+    const refreshPromise = (async () => {
+      try {
+        const pool = await readAliasAccounts({ signal: refreshController.signal })
+        if (disposed || refreshController.signal.aborted) return
+        cacheAliasPool(pool)
+      } catch {
+        // A failed background refresh keeps the previous good pool.
+      } finally {
+        if (aliasRefreshController === refreshController) {
+          aliasRefreshController = undefined
+          aliasRefreshPromise = undefined
+        }
+      }
+    })()
+    aliasRefreshPromise = refreshPromise
+    return refreshPromise
+  }
+
   const renameCodexAlias = async () => {
     if (disposed || aliasController) return
     const controller = new AbortController()
@@ -278,7 +313,21 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     const dialog = context.ui.dialog
     const alert = (message: string) => dialog.alert({ title: "Rename Codex alias", message })
     try {
-      const pool = await readAliasAccounts({ signal: controller.signal })
+      let pool: AliasPool
+      if (aliasCache) {
+        // Stale-while-revalidate: serve the cached pool immediately and refresh
+        // in the background only once it is older than the TTL.
+        pool = aliasCache.pool
+        if (Date.now() - aliasCache.fetchedAt >= ALIAS_CACHE_MS) void refreshAliasCache()
+      } else {
+        // Cold start: the dialog API has no dedicated loading state, so read first
+        // and only then open the picker. The await does not block the render loop,
+        // and warming on first use (instead of at startup) keeps this deterministic
+        // and avoids spawning the account CLI when the picker is never opened.
+        pool = await readAliasAccounts({ signal: controller.signal })
+        if (disposed || pool.status === "aborted") return
+        cacheAliasPool(pool)
+      }
       if (disposed || pool.status === "aborted") return
       if (pool.status === "missing") return await alert("Install oc-codex-multi-auth and make it available on PATH.")
       if (pool.status === "login") return await alert("No Codex accounts are configured in the pool.")
@@ -299,17 +348,14 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
         return await alert(`Enter an alias up to ${CODEX_ALIAS_WIDTH} columns without an email address or control characters.`)
       }
       // A complete picker report can still yield a partial quota report with no identities.
-      let identifiedQuota: Quota | undefined
-      if (!accounts().some((account) => account.id === id)) {
-        const result = await readUsage({ signal: controller.signal, identifyAccounts: true })
-        if (disposed || result.status === "aborted") return
-        if (result.status !== "ready" || !result.accounts.some((account) => account.id === id)) {
-          return await alert("Could not match this account to the quota report. Its alias was not saved.")
-        }
-        identifiedQuota = result
+      // Never trust identities already on screen: revalidate against a fresh report before saving.
+      const identifiedQuota = await readUsage({ signal: controller.signal, identifyAccounts: true })
+      if (disposed || identifiedQuota.status === "aborted") return
+      if (identifiedQuota.status !== "ready" || !identifiedQuota.accounts.some((account) => account.id === id)) {
+        return await alert("Could not match this account to the quota report. Its alias was not saved.")
       }
       await updateAliases((draft) => { (draft.aliases ??= {})[id] = alias })
-      if (disposed || !identifiedQuota) return
+      if (disposed) return
       if (quotaController) reloadAliases = true
       else {
         setQuota(identifiedQuota)
@@ -596,6 +642,7 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     controller?.abort()
     quotaController?.abort()
     aliasController?.abort()
+    aliasRefreshController?.abort()
     offIdle()
     unregister()
   }
