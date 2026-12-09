@@ -28,8 +28,4 @@ Instala el CLI `oc-codex-multi-auth` y conecta su grupo de cuentas. Renombra cue
 
 No hay nada que configurar si iniciaste sesión en OpenCode y tienes una suscripción Go activa. También puedes definir `OPENCODE_API_KEY`. Consulta [Configurar OpenCode Usage](opencode-usage-setup.md).
 
-## Cambiar de vista
-
-Haz clic en las flechas de la barra lateral o presiona **Alt+U** para recorrer DeepSeek → cuentas de Codex → OpenCode Usage. Es solo visual: no cambia el modelo ni la cuenta activos.
-
 [Volver al README](../../README.es.md)

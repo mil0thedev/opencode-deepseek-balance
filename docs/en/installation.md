@@ -28,8 +28,4 @@ Install the `oc-codex-multi-auth` CLI and connect its account pool. Rename accou
 
 Nothing to configure if you are signed in to OpenCode with an active Go subscription. You can also set `OPENCODE_API_KEY`. See [OpenCode Usage setup](opencode-usage-setup.md).
 
-## Switching views
-
-Click the sidebar arrows or press **Alt+U** to cycle DeepSeek → Codex accounts → OpenCode Usage. Switching is display-only: it does not change the active model or account.
-
 [Back to the README](../../README.md)
