@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=ts,solidjs,bun,babel,npm" alt="TypeScript, SolidJS, Bun, Babel, npm">
+  <a href="docs/en/installation.md"><strong>Installation</strong></a>
 </p>
 
 ## What's new
@@ -38,7 +38,7 @@ opencode plugin add opencode-deepseek-balance
 ```
 
 > [!TIP]
-> Sign in to DeepSeek in OpenCode, or set `DEEPSEEK_API_KEY`, then run `/reload` if the sidebar does not appear. To set up DeepSeek, Codex, and OpenCode Go, see the [installation guide](docs/en/installation.md).
+> Sign in to DeepSeek in OpenCode, or set `DEEPSEEK_API_KEY`, then run `/reload` if the sidebar does not appear.
 
 ## Features
 
