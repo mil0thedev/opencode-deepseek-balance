@@ -84,7 +84,7 @@ function readAccounts<T>(
     if (identify && command === "list" && entry.enabled === false) continue
     const name = typeof entry.label === "string" ? entry.label.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").trim() : ""
     const redacted = name.includes("@") ? name.replace(EMAIL_IN_LABEL, "") : name
-    const safeName = redacted === name ? name : redacted.replace(/\(\s*\)|\[\s*\]|\{\s*\}|<\s*>/g, " ").replace(/\s+/g, " ").trim()
+    const safeName = redacted === name ? name : redacted.replace(/[()[\]{}<>]/g, " ").replace(/\s+/g, " ").trim()
     const label = [...safeName].slice(0, 16).join("") || `Account ${index + 1}`
     const email = poolPath ? emailOf(entry) : undefined
     const normalized = email?.toLowerCase()

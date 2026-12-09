@@ -126,10 +126,13 @@ test("preserves upstream handles without rendering email-valued labels", async (
     { index: 4, label: "\"a\"@x.co", limits: [] },
     { index: 5, label: "[Work]", limits: [] },
     { index: 6, label: "QA  EU", limits: [] },
+    { index: 7, label: "{a@x.co}", limits: [] },
+    { index: 8, label: "Team <\"a\"@x.co>", limits: [] },
+    { index: 9, label: "[a@x.co] Ops", limits: [] },
   ])) })
   assert.equal(quota.status, "ready")
   assert.deepEqual(quota.accounts.map((account: { label: string }) => account.label), [
-    "Account 1", "@oncall", "Work", "backup@", "Account 5", "[Work]", "QA  EU",
+    "Account 1", "@oncall", "Work", "backup@", "Account 5", "[Work]", "QA  EU", "Account 8", "Team", "Ops",
   ])
 })
 
