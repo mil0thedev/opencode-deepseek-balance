@@ -9,6 +9,12 @@
 <h1 align="center">OpenCode DeepSeek Usage</h1>
 
 <p align="center">
+  <a href="docs/en/deepseek-setup.md">DEEPSEEK</a> ·
+  <a href="docs/en/codex-quota-setup.md">CODEX</a> ·
+  <a href="docs/en/opencode-usage-setup.md">OPENCODE</a>
+</p>
+
+<p align="center">
   An OpenCode 2.x terminal plugin that keeps your usage in the sidebar: DeepSeek balance and billing windows, optional ChatGPT/Codex account quotas, and your OpenCode Go quota.
 </p>
 
@@ -20,13 +26,6 @@
 
 <p align="center">
   <img src="https://skillicons.dev/icons?i=ts,solidjs,bun,babel,npm" alt="TypeScript, SolidJS, Bun, Babel, npm">
-</p>
-
-<p align="center">
-  <strong>SETUP</strong>&nbsp;
-  <a href="docs/en/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/en/codex-quota-setup.md">CODEX</a> ·
-  <a href="docs/en/opencode-usage-setup.md">OPENCODE</a>
 </p>
 
 ## What's new
@@ -51,12 +50,6 @@ Sign in to DeepSeek in OpenCode, or set `DEEPSEEK_API_KEY`, then run `/reload` i
 - An `OpenCode Usage` view at the end of the cycle with the OpenCode Go 5-hour, weekly, and monthly windows (meters in the dimmed theme primary color, one combined Reset and `→ Next` row).
 - Automatic refresh, request timeouts, cancellation, and backoff for transient errors.
 - Click the sidebar arrows or press **Alt+U** to switch views. This is display-only: it does not change the active model or account.
-
-## Providers
-
-- **DeepSeek:** [Connect credentials and configure the API key](docs/en/deepseek-setup.md).
-- **Codex quotas:** [Install the quota CLI and connect its account pool](docs/en/codex-quota-setup.md).
-- **OpenCode Go quotas:** [Check requirements, token sources, and states](docs/en/opencode-usage-setup.md).
 
 ## Compatibility
 

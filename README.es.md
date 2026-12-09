@@ -9,6 +9,12 @@
 <h1 align="center">OpenCode DeepSeek Usage</h1>
 
 <p align="center">
+  <a href="docs/es/deepseek-setup.md">DEEPSEEK</a> ·
+  <a href="docs/es/codex-quota-setup.md">CODEX</a> ·
+  <a href="docs/es/opencode-usage-setup.md">OPENCODE</a>
+</p>
+
+<p align="center">
   Un plugin TUI para OpenCode 2.x que mantiene tu consumo en la barra lateral: saldo y ventanas de facturación de DeepSeek, cuota opcional de cuentas ChatGPT/Codex y tu cuota de OpenCode Go.
 </p>
 
@@ -20,13 +26,6 @@
 
 <p align="center">
   <img src="https://skillicons.dev/icons?i=ts,solidjs,bun,babel,npm" alt="TypeScript, SolidJS, Bun, Babel, npm">
-</p>
-
-<p align="center">
-  <strong>SETUP</strong>&nbsp;
-  <a href="docs/es/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/es/codex-quota-setup.md">CODEX</a> ·
-  <a href="docs/es/opencode-usage-setup.md">OPENCODE</a>
 </p>
 
 ## Novedades
@@ -51,12 +50,6 @@ Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `
 - Una vista `OpenCode Usage` al final del ciclo con las ventanas de 5 horas, semanal y mensual de OpenCode Go (medidores en el color primario del tema atenuado y una sola fila combinada de Reset y `→ Next`).
 - Actualización automática, timeout, cancelación y reintentos con backoff.
 - Haz clic en las flechas o presiona **Alt+U** para alternar las vistas. Es solo visual: no cambia la cuenta ni el modelo activos.
-
-## Proveedores
-
-- **DeepSeek:** [Conectar credenciales y configurar la clave de API](docs/es/deepseek-setup.md).
-- **Cuota de Codex:** [Instalar el CLI y configurar el grupo de cuentas](docs/es/codex-quota-setup.md).
-- **Cuota de OpenCode Go:** [Revisar requisitos, origen del token y estados](docs/es/opencode-usage-setup.md).
 
 ## Compatibilidad
 
