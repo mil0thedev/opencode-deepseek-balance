@@ -10,4 +10,4 @@ DeepSeek Usage reads credentials already configured in OpenCode. Your API key is
 
 The plugin selects credentials with the provider ID `deepseek`. If the OpenCode credential is absent, it falls back to `DEEPSEEK_API_KEY`.
 
-For holiday pricing, see the [calendar notes](../../FUTURES.md#holiday-calendar). If the widget appears twice, register the package in only one OpenCode config: `opencode.json(c)` or `cli.json`.
+For billing details or troubleshooting, see the [main README](../../README.md).

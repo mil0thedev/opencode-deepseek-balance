@@ -11,7 +11,7 @@ npm install --global oc-codex-multi-auth
 oc-codex-multi-auth --help
 ```
 
-Use an absolute `PATH` entry for the CLI. On Windows, keep both the npm global command shim and Node.js on `PATH`. The widget invokes the package entrypoint without opening a shell.
+On Windows, keep both the npm global command shim and Node.js on `PATH`. The widget invokes the package entrypoint without opening a shell.
 
 Global npm installation adds the CLI, but does not add ChatGPT accounts to its pool. If the upstream plugin is not already configured, follow the upstream [getting-started guide](https://github.com/ndycode/oc-codex-multi-auth/blob/main/docs/getting-started.md) to connect accounts and initialize the pool. Avoid running its installer again if you only need the standalone CLI; that installer can also change OpenCode plugin or provider configuration.
 
@@ -23,8 +23,10 @@ oc-codex-multi-auth limits --json
 
 The widget displays the reported 5-hour, weekly, or 30-day window for one account at a time. A Free-tier 30-day window includes its reset date when the source reports one. The widget never forces a live quota refresh.
 
-## Identify accounts in the sidebar
+## Rename sidebar aliases
 
-The footer uses the first 12 characters of the account email when available. Shorter addresses may be fully visible. It does not persist the email. If two display names collide or a name is too wide, the footer shows the view number. If email metadata is unavailable, the quota can still be shown without it.
+Run `/codex-alias` or choose **Rename Codex alias** in `Ctrl+P` → **Deepseek Usage**. The picker shows each account's email to distinguish it. Enter an alias of up to 12 terminal columns; submit an empty alias to clear it. Aliases are associated with a unique email in a complete account pool and do not change the upstream account label; the raw email is not stored as the alias.
+
+Accounts with missing or duplicate emails cannot be safely linked to a persistent alias. If identity lookup is unavailable, the quota can still display without the alias.
 
 See the upstream [CLI guide](https://github.com/ndycode/oc-codex-multi-auth/blob/main/docs/tools-and-cli.md) for account pool, storage, and keychain details.

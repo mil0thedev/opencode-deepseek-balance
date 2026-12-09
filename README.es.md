@@ -3,7 +3,13 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner050.es.webp" alt="Saldo de DeepSeek y cuota de Codex en la barra lateral de OpenCode" width="100%">
+  <img src="assets/banner.es.webp" alt="OpenCode DeepSeek Usage: cuota de DeepSeek, OpenCode y ChatGPT en la barra lateral de OpenCode" width="100%">
+</p>
+
+<h1 align="center">OpenCode DeepSeek Usage</h1>
+
+<p align="center">
+  Un plugin TUI para OpenCode 2.x que mantiene tu consumo en la barra lateral: saldo y ventanas de facturación de DeepSeek, cuota opcional de cuentas ChatGPT/Codex y tu cuota de OpenCode Go.
 </p>
 
 <p align="center">
@@ -13,40 +19,31 @@
 </p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=ts,solidjs,bun,babel,npm" alt="TypeScript, SolidJS, Bun, Babel, npm">
+  <a href="docs/es/instalacion.md"><strong>Instalación</strong></a>
 </p>
 
-<p align="center">
-  <strong>SETUP</strong>&nbsp;
-  <a href="docs/es/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/es/codex-quota-setup.md">CODEX</a>
-</p>
+## Novedades
 
-## Qué es
+- **Vista OpenCode Usage.** Nueva última vista del ciclo con tu cuota de OpenCode Go de 5 horas, semanal y mensual.
+- **Selector de alias de Codex.** Renombra cuentas de Codex con `/codex-alias`; la lista de cuentas se guarda en caché para abrir rápido y se revalida antes de guardar.
 
-DeepSeek Usage es un plugin TUI para OpenCode 2.x que muestra el saldo de DeepSeek y la ventana de facturación en la barra lateral. Opcionalmente, también muestra la cuota de 5 horas, semanal o de 30 días de las cuentas configuradas con `oc-codex-multi-auth`.
+## Instalación rápida
 
-### Instalación rápida
+> [!WARNING]
+> Requiere OpenCode 2.x. OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.
 
 ```bash
 opencode plugin add opencode-deepseek-balance
 ```
 
-Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `/reload` si la barra lateral no aparece.
+> [!TIP]
+> Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `/reload` si la barra lateral no aparece.
 
 ## Funciones
 
 - Saldo de DeepSeek desde su API oficial; conserva el último valor conocido durante fallos de conexión.
 - Ventanas pico, valle y feriados chinos, con cuenta regresiva al próximo cambio.
 - Cuotas de varias cuentas de Codex en modo de solo lectura, una cuenta por vista, incluidas las ventanas de 30 días del plan Free.
+- Una vista `OpenCode Usage` al final del ciclo con las ventanas de 5 horas, semanal y mensual de OpenCode Go (medidores en el color primario del tema atenuado y una sola fila combinada de Reset y `→ Next`).
 - Actualización automática, timeout, cancelación y reintentos con backoff.
 - Haz clic en las flechas o presiona **Alt+U** para alternar las vistas. Es solo visual: no cambia la cuenta ni el modelo activos.
-
-## Configurar proveedores
-
-- **DeepSeek:** [Conectar credenciales y configurar la clave de API](docs/es/deepseek-setup.md).
-- **Cuota de Codex:** [Instalar el CLI y configurar el grupo de cuentas](docs/es/codex-quota-setup.md).
-
-## Compatibilidad
-
-Requiere OpenCode 2.x. OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.

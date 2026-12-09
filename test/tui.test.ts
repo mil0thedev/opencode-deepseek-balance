@@ -44,7 +44,8 @@ function createTuiContext() {
     },
     storage: {
       store: (key: string, options: { initial: unknown }) => {
-        assert.equal(key, "balance")
+        if (key === "codex-aliases") assert.deepEqual(options.initial, { aliases: {} })
+        else assert.equal(key, "balance")
         return [options.initial, async () => {}]
       },
     },

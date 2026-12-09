@@ -10,4 +10,4 @@ DeepSeek Usage lee las credenciales que ya están configuradas en OpenCode. La c
 
 El plugin selecciona credenciales con el ID de proveedor exacto `deepseek`. Si no hay una credencial de OpenCode, usa `DEEPSEEK_API_KEY` como alternativa.
 
-Para conocer las tarifas de los feriados, consulta las [notas del calendario](../../FUTURES.es.md#calendario-de-feriados). Si el widget aparece dos veces, registra el paquete en un solo archivo de configuración de OpenCode: `opencode.json(c)` o `cli.json`.
+Para conocer detalles de facturación o solución de problemas, consulta el [README principal](../../README.es.md).
