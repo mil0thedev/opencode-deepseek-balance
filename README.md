@@ -19,7 +19,8 @@
 <p align="center">
   <strong>SETUP</strong>&nbsp;
   <a href="docs/en/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/en/codex-quota-setup.md">CODEX</a>
+  <a href="docs/en/codex-quota-setup.md">CODEX</a> ·
+  <a href="docs/en/opencode-usage-setup.md">OPENCODE</a>
 </p>
 
 ## What it is
@@ -47,7 +48,7 @@ Sign in to DeepSeek in OpenCode, or set `DEEPSEEK_API_KEY`, then run `/reload` i
 
 - **DeepSeek:** [Connect credentials and configure the API key](docs/en/deepseek-setup.md).
 - **Codex quotas:** [Install the quota CLI and connect its account pool](docs/en/codex-quota-setup.md).
-- **OpenCode Go quotas:** the token is resolved in this order: `OPENCODE_API_KEY`, the `opencode` entry of type `api`/`key` in `auth.json`, then the active OpenCode credential from `client.credential.list()` (OAuth `access` tokens are used only until they expire). The token is sent only to `opencode.ai` and is never logged or stored by the plugin. States shown in the view: `No OpenCode credentials`, `Reconnect OpenCode` (expired or rejected token), `No OpenCode Go plan` (the account has no Go subscription), and `Quota unavailable`.
+- **OpenCode Go quotas:** [Check requirements, token sources, and states](docs/en/opencode-usage-setup.md).
 
 ## Compatibility
 

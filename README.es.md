@@ -19,7 +19,8 @@
 <p align="center">
   <strong>SETUP</strong>&nbsp;
   <a href="docs/es/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/es/codex-quota-setup.md">CODEX</a>
+  <a href="docs/es/codex-quota-setup.md">CODEX</a> ·
+  <a href="docs/es/opencode-usage-setup.md">OPENCODE</a>
 </p>
 
 ## Qué es
@@ -47,7 +48,7 @@ Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `
 
 - **DeepSeek:** [Conectar credenciales y configurar la clave de API](docs/es/deepseek-setup.md).
 - **Cuota de Codex:** [Instalar el CLI y configurar el grupo de cuentas](docs/es/codex-quota-setup.md).
-- **Cuota de OpenCode Go:** el token se resuelve en este orden: `OPENCODE_API_KEY`, la entrada `opencode` de tipo `api`/`key` en `auth.json` y luego la credencial activa de OpenCode desde `client.credential.list()` (los tokens OAuth `access` solo se usan hasta que vencen). El token se envía únicamente a `opencode.ai` y el plugin nunca lo registra ni lo almacena. Estados de la vista: `No OpenCode credentials`, `Reconnect OpenCode` (token vencido o rechazado), `No OpenCode Go plan` (la cuenta no tiene suscripción Go) y `Quota unavailable`.
+- **Cuota de OpenCode Go:** [Revisar requisitos, origen del token y estados](docs/es/opencode-usage-setup.md).
 
 ## Compatibilidad
 
