@@ -3,7 +3,13 @@
 </p>
 
 <p align="center">
-  <img src="assets/banner050.es.webp" alt="Saldo de DeepSeek y cuota de Codex en la barra lateral de OpenCode" width="100%">
+  <img src="assets/banner.es.webp" alt="OpenCode DeepSeek Usage: cuota de DeepSeek, OpenCode y ChatGPT en la barra lateral de OpenCode" width="100%">
+</p>
+
+<h1 align="center">OpenCode DeepSeek Usage</h1>
+
+<p align="center">
+  Un plugin TUI para OpenCode 2.x que mantiene tu consumo en la barra lateral: saldo y ventanas de facturación de DeepSeek, cuota opcional de cuentas ChatGPT/Codex y tu cuota de OpenCode Go.
 </p>
 
 <p align="center">
@@ -23,11 +29,13 @@
   <a href="docs/es/opencode-usage-setup.md">OPENCODE</a>
 </p>
 
-## Qué es
+## Novedades
 
-DeepSeek Usage es un plugin TUI para OpenCode 2.x que muestra el saldo de DeepSeek y la ventana de facturación en la barra lateral. Opcionalmente, también muestra la cuota de 5 horas, semanal o de 30 días de las cuentas configuradas con `oc-codex-multi-auth`, y la cuota de 5 horas, semanal y mensual de una suscripción de OpenCode Go.
+- **Vista OpenCode Usage.** Nueva última vista del ciclo con tu cuota de OpenCode Go de 5 horas, semanal y mensual.
+- **Selector de alias de Codex.** Renombra cuentas de Codex con `/codex-alias`; la lista de cuentas se guarda en caché para abrir rápido y se revalida antes de guardar.
+- **Guías de configuración.** Nueva guía de OpenCode en inglés y español, y un banner nuevo.
 
-### Instalación rápida
+## Instalación rápida
 
 ```bash
 opencode plugin add opencode-deepseek-balance
@@ -44,7 +52,7 @@ Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `
 - Actualización automática, timeout, cancelación y reintentos con backoff.
 - Haz clic en las flechas o presiona **Alt+U** para alternar las vistas. Es solo visual: no cambia la cuenta ni el modelo activos.
 
-## Configurar proveedores
+## Proveedores
 
 - **DeepSeek:** [Conectar credenciales y configurar la clave de API](docs/es/deepseek-setup.md).
 - **Cuota de Codex:** [Instalar el CLI y configurar el grupo de cuentas](docs/es/codex-quota-setup.md).
