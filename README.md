@@ -26,7 +26,6 @@
 
 - **OpenCode Usage view.** New last view in the cycle with your OpenCode Go 5-hour, weekly, and monthly quota.
 - **Codex alias picker.** Rename Codex accounts with `/codex-alias`; the account list is cached for fast opening and revalidated before saving.
-- **Setup guides.** New OpenCode setup guide in English and Spanish, plus a new banner.
 
 ## Install
 

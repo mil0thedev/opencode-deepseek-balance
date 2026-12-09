@@ -26,7 +26,6 @@
 
 - **Vista OpenCode Usage.** Nueva última vista del ciclo con tu cuota de OpenCode Go de 5 horas, semanal y mensual.
 - **Selector de alias de Codex.** Renombra cuentas de Codex con `/codex-alias`; la lista de cuentas se guarda en caché para abrir rápido y se revalida antes de guardar.
-- **Guías de configuración.** Nueva guía de OpenCode en inglés y español, y un banner nuevo.
 
 ## Instalación rápida
 
