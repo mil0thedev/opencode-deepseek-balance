@@ -6,7 +6,7 @@ import { delimiter, isAbsolute, join, parse } from "node:path"
 import type { Readable } from "node:stream"
 
 export type CodexWindow = {
-  label: "5h" | "Weekly" | "30 Days"
+  label: "5h" | "Weekly" | "30 Days" | "Monthly"
   remainingPercent: number
   resetsAt?: number
 }

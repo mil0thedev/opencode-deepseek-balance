@@ -16,6 +16,7 @@ import {
   type BalanceErrorKind,
 } from "./balance.js"
 import { readCodexAliasAccounts, readCodexUsage, type CodexUsage, type CodexWindow } from "./codex.js"
+import { readOpenCodeUsage, type OpenCodeUsage, type ReadOpenCodeUsageOptions } from "./opencode.js"
 import {
   billingState,
   countdown,
@@ -31,6 +32,8 @@ const REFRESH_MS = 60_000
 const REFRESH_JITTER_MS = 5_000
 const CLOCK_MS = 30_000
 const CODEX_REFRESH_MS = 60_000
+const OPENCODE_REFRESH_MS = 60_000
+const OPENCODE_TITLE = "OpenCode Usage"
 const ALIAS_CACHE_MS = 30_000
 const STORAGE_KEY = "balance"
 const LABEL_WIDTH = 10
@@ -104,46 +107,68 @@ function quotaBar(window: CodexWindow): string {
   return `${"▪".repeat(filled)}${"▫".repeat(CODEX_BAR_WIDTH - filled)}`
 }
 
-function quotaReset(window: CodexWindow | undefined, now: Date) {
+function quotaReset(window: CodexWindow | undefined, now: Date, variant: "codex" | "opencode" = "codex") {
   if (window?.resetsAt === undefined) return
   const reset = new Date(window.resetsAt * 1_000)
   if (reset <= now) return { remaining: "passed", next: undefined }
-  const next = window.label === "30 Days"
-    ? new Intl.DateTimeFormat("en-GB", {
+  let next: string
+  if (window.label === "Monthly") {
+    next = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" }).format(reset)
+  } else if (window.label === "30 Days") {
+    next = new Intl.DateTimeFormat("en-GB", {
       day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false,
     }).format(reset).replace(",", "")
-    : formatChangeTime(reset, now, { locale: "en-GB" })
+  } else if (window.label === "Weekly" && variant === "opencode") {
+    next = new Intl.DateTimeFormat("en-GB", { weekday: "short" }).format(reset)
+  } else {
+    next = formatChangeTime(reset, now, { locale: "en-GB" })
+  }
   return { remaining: countdown(reset, now), next }
 }
 
-function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Context["theme"] }) {
+function CodexQuota(props: {
+  usage: CodexUsage | OpenCodeUsage | undefined
+  now: Date
+  theme: Context["theme"]
+  accent?: string | Context["theme"]["text"]["muted"]
+  variant?: "codex" | "opencode"
+}) {
   const windows = () => props.usage?.status === "ready" ? props.usage.windows : []
   const resetRows = () => {
     const quota = windows()
     const now = props.now
-    const hourly = quotaReset(quota.find((window) => window.label === "5h"), now)
-    const weekly = quotaReset(quota.find((window) => window.label === "Weekly"), now)
+    const variant = props.variant ?? "codex"
     const { warning, success } = props.theme.text.feedback
-    const monthly = quotaReset(quota.find((window) => window.label === "30 Days"), now)
-    const monthlyPrefix = quota.some((window) => window.label !== "30 Days") ? "30d · " : ""
-    const monthlyRows = monthly ? [{ label: "Reset", detail: monthlyPrefix + monthly.remaining, color: warning.base }] : []
-    if (monthly?.next) monthlyRows.push({ label: "→ Next", detail: monthlyPrefix + monthly.next, color: success.base })
-    if (!hourly && !weekly) return monthlyRows
+    const resets = quota.map((window) => quotaReset(window, now, variant))
+    if (!resets.some((reset) => reset)) return []
     const rows = [{
-      label: "Reset", left: hourly?.remaining ?? "—", right: weekly?.remaining ?? "—", color: warning.base,
+      label: "Reset", values: resets.map((reset) => reset?.remaining ?? "—"), color: warning.base,
     }]
-    if (hourly?.next || weekly?.next) {
+    if (resets.some((reset) => reset?.next)) {
       rows.push({
-        label: "→ Next", left: hourly?.next ?? "—", right: weekly?.next ?? "—", color: success.base,
+        label: "→ Next", values: resets.map((reset) => reset?.next ?? "—"), color: success.base,
       })
     }
-    const width = Math.max(...rows.map((row) => row.left.length))
-    return [
-      ...rows.map(({ label, left, right, color }) => ({ label, detail: `${left.padEnd(width)} · ${right}`, color })),
-      ...monthlyRows,
-    ]
+    if (variant === "opencode") {
+      return rows.map(({ label, values, color }) => ({ label, detail: values.join(" · "), color }))
+    }
+    const widths = quota.map((_window, index) => Math.max(...rows.map((row) => row.values[index].length)))
+    return rows.map(({ label, values, color }) => ({
+      label,
+      detail: values.map((value, index) => index < values.length - 1 ? value.padEnd(widths[index]) : value).join(" · "),
+      color,
+    }))
   }
   const status = () => {
+    if ((props.variant ?? "codex") === "opencode") {
+      switch (props.usage?.status) {
+        case "missing": return "No OpenCode credentials"
+        case "reconnect": return "Reconnect OpenCode"
+        case "forbidden": return "No OpenCode Go plan"
+        case undefined: return "Checking quota…"
+        default: return "Quota unavailable"
+      }
+    }
     switch (props.usage?.status) {
       case "missing": return "Install oc-codex-multi-auth"
       case "login": return "No Codex accounts"
@@ -160,10 +185,10 @@ function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Co
             <text fg={props.theme.text.muted} width={CODEX_LABEL_WIDTH} flexShrink={0}>
               {window.label === "5h" ? "5 Hours" : window.label}
             </text>
-            <text fg={props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0}>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base} width={CODEX_BAR_WIDTH} flexShrink={0}>
               {quotaBar(window)}
             </text>
-            <text fg={props.theme.text.feedback.info.base}>{window.remainingPercent}% left</text>
+            <text fg={props.accent ?? props.theme.text.feedback.info.base}>{window.remainingPercent}% left</text>
           </box>
         )}
       </For>
@@ -185,7 +210,13 @@ function CodexQuota(props: { usage: CodexUsage | undefined; now: Date; theme: Co
  * Starts the sidebar widget. Only the TUI entrypoint calls this function; the
  * server entrypoint stays a no-op and never imports this module statically.
  */
-export const start = (context: Context, readUsage = readCodexUsage, readAliasAccounts = readCodexAliasAccounts) => {
+export const start = (
+  context: Context,
+  readUsage = readCodexUsage,
+  readAliasAccounts = readCodexAliasAccounts,
+  readOpenCode: (options?: ReadOpenCodeUsageOptions) => Promise<OpenCodeUsage> =
+    (options = {}) => readOpenCodeUsage({ ...options, client: context.client }),
+) => {
   const version = readPluginVersion()
   const [stored, updateStored] = context.storage.store<CacheStore>(STORAGE_KEY, {
     initial: { cache: null },
@@ -203,10 +234,19 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
   const view = () => quotaState().view
   const quota = () => quotaState().quota
   const setQuota = (next: Quota) => {
-    const lastView = next.status === "ready" ? Math.max(1, next.accounts.length) : 1
+    const lastView = (next.status === "ready" ? Math.max(1, next.accounts.length) : 1) + 1
     setQuotaState((previous) => ({ view: Math.min(previous.view, lastView), quota: next }))
   }
-  const codexView = () => view() !== 0
+  const [openCodeState, setOpenCodeState] = createSignal<{ usage?: OpenCodeUsage }>({})
+  const openCodeUsage = () => openCodeState().usage
+  const codexSlots = () => {
+    const current = quota()
+    return current?.status === "ready" ? Math.max(1, current.accounts.length) : 1
+  }
+  const opencodeViewIndex = () => codexSlots() + 1
+  const opencodeView = () => view() === opencodeViewIndex()
+  const quotaView = () => view() !== 0
+  const codexView = () => quotaView() && !opencodeView()
   const accounts = () => {
     const current = quota()
     return current?.status === "ready" ? current.accounts : []
@@ -215,7 +255,8 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
   const aliasFor = (id?: string) => id ? aliasStore.aliases?.[id] : undefined
   const accountLabel = (account: { id?: string; label: string }) => aliasFor(account.id) ?? account.label
   const usageTitle = () => {
-    if (!codexView()) return "DeepSeek Usage"
+    if (!quotaView()) return "DeepSeek Usage"
+    if (opencodeView()) return OPENCODE_TITLE
     const selected = account()
     const pool = accounts()
     if (!selected) return CODEX_TITLE
@@ -226,13 +267,14 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     return labelWidth(label, context.renderer) > CODEX_ALIAS_WIDTH || pool.some((other) => other !== selected && accountLabel(other) === label)
       ? `${CODEX_TITLE} #${view()}` : `${CODEX_TITLE} · ${label}`
   }
-  const showHeaderStatus = () => !codexView() || Boolean(version &&
+  const showHeaderStatus = () => !quotaView() || Boolean(version &&
     labelWidth(usageTitle(), context.renderer) + CODEX_HEADER_CHROME_WIDTH + version.length <= CODEX_HEADER_WIDTH)
   const usage = (): CodexUsage | undefined => {
     const current = quota()
     return current?.status === "ready" ? account()?.usage ?? { status: "unavailable" } : current
   }
   let quotaController: AbortController | undefined
+  let openCodeController: AbortController | undefined
   let aliasController: AbortController | undefined
   // In-memory only: the pool carries email addresses, so it is never persisted to storage.
   type AliasPool = Awaited<ReturnType<typeof readCodexAliasAccounts>>
@@ -241,6 +283,7 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
   let aliasRefreshPromise: Promise<void> | undefined
   let reloadAliases = false
   let quotaExpiresAt = 0
+  let openCodeExpiresAt = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let clockTimer: ReturnType<typeof setTimeout> | undefined
@@ -269,11 +312,27 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     }
   }
 
+  const refreshOpenCode = async () => {
+    if (disposed || !opencodeView() || openCodeController || Date.now() < openCodeExpiresAt) return
+    const controller = new AbortController()
+    openCodeController = controller
+    try {
+      const result = await readOpenCode({ signal: controller.signal })
+      if (!disposed && result.status !== "aborted") setOpenCodeState({ usage: result })
+    } catch {
+      if (!disposed) setOpenCodeState({ usage: { status: "unavailable" } })
+    } finally {
+      openCodeExpiresAt = Date.now() + OPENCODE_REFRESH_MS
+      openCodeController = undefined
+    }
+  }
+
   const switchView = () => {
     if (disposed) return
-    const lastView = Math.max(1, accounts().length)
+    const lastView = opencodeViewIndex()
     setQuotaState((previous) => ({ ...previous, view: previous.view < lastView ? previous.view + 1 : 0 }))
     void refreshQuota()
+    void refreshOpenCode()
   }
 
   const cacheAliasPool = (pool: AliasPool) => {
@@ -490,6 +549,7 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     const current = new Date()
     setNow(current)
     void refreshQuota()
+    void refreshOpenCode()
     const change = nextPeakChange(current)
     const untilChange = change ? change.getTime() - current.getTime() : CLOCK_MS
     const delay = Math.max(250, Math.min(CLOCK_MS, untilChange + 100))
@@ -624,12 +684,14 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
             </text>
             {arrow("›")}
             {showHeaderStatus() ? (
-              <text fg={codexView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
-                {codexView() ? version : statusText()}
+              <text fg={quotaView() ? theme.text.muted : statusColor()} opacity={0.7} selectable={false}>
+                {quotaView() ? version : statusText()}
               </text>
             ) : null}
           </box>
-          {codexView() ? <CodexQuota usage={usage()} now={now()} theme={theme} /> : deepSeekRows()}
+          {opencodeView()
+            ? <CodexQuota usage={openCodeUsage()} now={now()} theme={theme} accent={theme.text.muted} variant="opencode" />
+            : codexView() ? <CodexQuota usage={usage()} now={now()} theme={theme} /> : deepSeekRows()}
         </box>
       )
     },
@@ -641,6 +703,7 @@ export const start = (context: Context, readUsage = readCodexUsage, readAliasAcc
     if (clockTimer) clearTimeout(clockTimer)
     controller?.abort()
     quotaController?.abort()
+    openCodeController?.abort()
     aliasController?.abort()
     aliasRefreshController?.abort()
     offIdle()

@@ -104,6 +104,14 @@ Working document for `opencode-deepseek-balance`. The vision is to move from a b
 - [ ] Revalidate the selected account against a fresh pool before saving an alias. If it was deleted, discard the stale selection and refresh the picker instead of assigning the alias to another account.
 - [x] Keep keychain-backed account discovery on its existing compatible path.
 
+### OpenCode Usage
+
+- [x] **OpenCode Go quota view.** The cycle is DeepSeek → Codex accounts → `OpenCode Usage`. It shows `5 Hours`, `Weekly`, and `Monthly` meters in gray (`theme.text.muted`), with Reset and `→ Next` as one line each (weekly Next shows only the weekday; monthly Next shows only the date, e.g. `01 Jan`). It refreshes independently every 60 seconds, like the Codex quota.
+- [x] **Token resolution.** `OPENCODE_API_KEY` first, then the `opencode` entry of type `api`/`key` in `auth.json`, then the active credential from `client.credential.list()` (OAuth `access` until it expires; expired OAuth shows `Reconnect OpenCode` without refreshing). The token is sent only to `opencode.ai` and is never logged or persisted. States: `No OpenCode credentials`, `Reconnect OpenCode`, `No OpenCode Go plan`, `Quota unavailable`.
+- [ ] **View-order picker mini-feature.** Let the user choose the display order of the sidebar views (DeepSeek, Codex accounts, OpenCode) instead of the fixed cycle.
+- [ ] **Multi-account OpenCode.** Browse several OpenCode accounts one at a time, like multi-account Codex, instead of only the active credential.
+- [ ] **Claude Pro/Max usage view (blocked).** Blocked until Anthropic ships an official usage API. The only source today is the undocumented `api.anthropic.com/api/oauth/usage` endpoint used with a Claude OAuth token, which Anthropic policy forbids third parties from collecting or intermediating; a Claude Code statusline `rate_limits` bridge would only work for `claude` CLI users.
+
 ### Spend and budget
 
 - [ ] Current session spend using `context.data.session.cost`.
@@ -320,7 +328,7 @@ Result for this release:
 - Blocking prompts by budget without an explicit user decision.
 - Making third-party requests by default (holidays, exchange rates, versions).
 - Showing the full breakdown in the narrow sidebar; it belongs in the panel.
-- Sending the key to any host other than `api.deepseek.com`.
+- Sending the key to any host other than `api.deepseek.com` (DeepSeek) and `opencode.ai` (OpenCode Usage token).
 
 ## 10. V2 definition of done
 

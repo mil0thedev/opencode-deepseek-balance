@@ -104,6 +104,14 @@ Documento de trabajo de `opencode-deepseek-balance`. La visión es pasar de un w
 - [ ] Volver a comprobar que la cuenta seleccionada esté en el grupo antes de guardar un alias. Si se eliminó, descartar la selección y actualizar el selector en lugar de asignar el alias a otra cuenta.
 - [x] Mantener la ruta de consulta compatible con cuentas almacenadas en el llavero.
 
+### OpenCode Usage
+
+- [x] **Vista de cuota de OpenCode Go.** El ciclo es DeepSeek → cuentas de Codex → `OpenCode Usage`. Muestra los medidores `5 Hours`, `Weekly` y `Monthly` en gris (`theme.text.muted`), con Reset y `→ Next` en una sola línea cada uno (el Next semanal muestra solo el día de la semana; el mensual muestra solo la fecha, por ejemplo `01 Jan`). Se actualiza de forma independiente cada 60 segundos, igual que la cuota de Codex.
+- [x] **Resolución del token.** Primero `OPENCODE_API_KEY`, luego la entrada `opencode` de tipo `api`/`key` en `auth.json` y después la credencial activa desde `client.credential.list()` (OAuth `access` hasta que vence; un OAuth vencido muestra `Reconnect OpenCode` sin renovarse). El token se envía únicamente a `opencode.ai` y nunca se registra ni se almacena. Estados: `No OpenCode credentials`, `Reconnect OpenCode`, `No OpenCode Go plan`, `Quota unavailable`.
+- [ ] **Mini-feature de selector de orden de vistas.** Permitir que el usuario elija el orden de visualización de las vistas de la barra lateral (DeepSeek, cuentas de Codex, OpenCode) en lugar del ciclo fijo.
+- [ ] **OpenCode multi-cuenta.** Recorrer varias cuentas de OpenCode una por vez, como las cuentas múltiples de Codex, en lugar de solo la credencial activa.
+- [ ] **Vista de uso de Claude Pro/Max (bloqueada).** Bloqueada hasta que Anthropic publique una API oficial de uso. La única fuente hoy es el endpoint no documentado `api.anthropic.com/api/oauth/usage` usado con un token OAuth de Claude, que la política de Anthropic prohíbe a terceros recopilar o intermediar; un puente desde el `rate_limits` del statusline de Claude Code solo funcionaría para usuarios del CLI `claude`.
+
 ### Gasto y presupuesto
 
 - [ ] Gasto de la sesión actual usando `context.data.session.cost`.
@@ -320,7 +328,7 @@ Resultado de esta entrega:
 - Bloquear prompts por presupuesto sin una decisión explícita del usuario.
 - Hacer peticiones a terceros por defecto (feriados, tipos de cambio, versiones).
 - Mostrar el desglose completo en el sidebar estrecho; va en el panel.
-- Enviar la clave a cualquier host que no sea `api.deepseek.com`.
+- Enviar la clave a cualquier host que no sea `api.deepseek.com` (DeepSeek) y `opencode.ai` (token de OpenCode Usage).
 
 ## 10. Definition of done de la V2
 

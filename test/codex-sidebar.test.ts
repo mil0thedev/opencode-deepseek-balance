@@ -74,7 +74,7 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         return aliasStatus === "missing" ? { status: "missing" } : { status: "ready", accounts: [
           { id: aliasKey, label: "Personal", email: "personal@example.com" },
         ] }
-      })
+      }, async () => ({ status: "missing" as const }))
       return render?.()
     }, { width: 32, height: 9, useMouse: true })
     try {
@@ -144,23 +144,29 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         }
       })
       assert.doesNotMatch(quota, /Balance|\$9\.98/)
-      await t.test("registers Alt+U to alternate between both views", async () => {
+      await t.test("registers Alt+U to cycle between all views", async () => {
         const command = keymap?.commands?.find((candidate) => candidate.bind === "alt+u")
         assert.ok(command?.id)
         assert.ok(keymap?.bindings?.includes(command.id))
+        await command.run()
+        await ui.waitForFrame((frame) => frame.includes("OpenCode Usage"))
         await command.run()
         await ui.waitForFrame((frame) => frame.includes("$9.98"))
         await command.run()
         await ui.waitForFrame((frame) => frame.includes("70% left"))
       })
-      await clickArrow("‹")
-      await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      const toDeepSeek = async () => {
+        await clickArrow("‹")
+        await ui.waitForFrame((frame) => frame.includes("OpenCode Usage"))
+        await clickArrow("‹")
+        await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      }
+      await toDeepSeek()
       await clickArrow()
       await ui.waitForFrame((frame) => frame.includes("70% left"))
       assert.equal(reads, 1)
       const refreshWith = async (windows?: CodexWindow[]) => {
-        await clickArrow("‹")
-        await ui.waitForFrame((frame) => frame.includes("$9.98"))
+        await toDeepSeek()
         quotaWindows = windows
         t.mock.timers.setTime(Date.now() + 60_001)
         await clickArrow()
@@ -178,8 +184,7 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
       await refreshWith()
       const unavailable = await ui.waitForFrame((frame) => frame.includes("Quota unavailable"))
       assert.doesNotMatch(unavailable, /70% left/)
-      await clickArrow("‹")
-      await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      await toDeepSeek()
       assert.equal(reads, 4)
       await t.test("uses the existing arrows and Alt+U to browse one account at a time", async () => {
         multipleAccounts = true
@@ -202,6 +207,8 @@ test("switches the sidebar by arrow, caches quota separately and isolates Codex 
         assert.match(team, /‹ Codex Usage · Team ›/)
         assert.doesNotMatch(team, /% left/)
 
+        await clickArrow()
+        await ui.waitForFrame((frame) => frame.includes("OpenCode Usage"))
         await clickArrow()
         await ui.waitForFrame((frame) => frame.includes("$9.98"))
         assert.equal(reads, 5)
@@ -327,7 +334,7 @@ test("Codex pool refresh and account names preserve navigable quota views", asyn
       ui: { slot: (claim: { render: () => JSX.Element }) => { render = claim.render; return () => {} } },
     }, () => pending = readCodexUsage({ start: () => spawn(process.execPath,
       ["-e", "process.stdout.write(process.argv[1])", JSON.stringify({ command: "limits", accounts: entries })],
-      { stdio: ["ignore", "pipe", "ignore"] }) }))
+      { stdio: ["ignore", "pipe", "ignore"] }) }), async () => ({ status: "missing" as const }), async () => ({ status: "missing" as const }))
     return render()
   }, { width: 32, height: 9 })
   try {
@@ -416,7 +423,7 @@ test("caches the alias picker pool for 30 seconds with stale-while-revalidate", 
       async (options: { signal?: AbortSignal } = {}) => {
         aliasReads++
         return aliasImpl(options.signal)
-      })
+      }, async () => ({ status: "missing" as const }))
       return render?.()
     }, { width: 32, height: 9 })
     try {
@@ -511,6 +518,154 @@ test("caches the alias picker pool for 30 seconds with stale-while-revalidate", 
       await ui.dispose()
     }
   } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test("appends the gray OpenCode Usage view after Codex accounts without changing Codex rendering", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T19:16:00Z") })
+  const now = Date.now() / 1_000
+  const hourlyWindow: CodexWindow = { label: "5h", remainingPercent: 70, resetsAt: now + 8_040 }
+  const weeklyWindow: CodexWindow = { label: "Weekly", remainingPercent: 40, resetsAt: now + 277_200 }
+  let codexWindows: CodexWindow[] = [hourlyWindow, weeklyWindow]
+  const openCodeWindows: CodexWindow[] = [
+    { label: "5h", remainingPercent: 82, resetsAt: now + 11_520 },
+    { label: "Weekly", remainingPercent: 61, resetsAt: now + 187_200 },
+    { label: "Monthly", remainingPercent: 33, resetsAt: Date.parse("2027-01-01T18:00:00Z") / 1000 },
+  ]
+  type OpenCodeResult =
+    | { status: "ready"; windows: CodexWindow[] }
+    | { status: "missing" | "reconnect" | "forbidden" | "unavailable" }
+  let openCodeResult: OpenCodeResult = { status: "ready", windows: openCodeWindows }
+  let resolveOpenCode!: (value: OpenCodeResult) => void
+  let openCodePending: Promise<OpenCodeResult> | undefined = new Promise((resolve) => { resolveOpenCode = resolve })
+  let codexReads = 0
+  let openCodeReads = 0
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => Response.json({ is_available: true, balance_infos: [{ currency: "USD", total_balance: "9.98" }] })
+  let cleanup: (() => void) | undefined
+  let render: (() => JSX.Element) | undefined
+  try {
+    const ui = await testRender(() => {
+      cleanup = start({
+        renderer: useRenderer(),
+        theme: { text: {
+          base: "#eeeeee", muted: "#999999",
+          feedback: {
+            error: { base: "#ff0000" }, warning: { base: "#ffff00" }, success: { base: "#00ff00" },
+            info: { base: "#0000ff" },
+          },
+        } },
+        storage: { store: () => [{ cache: null }, async () => {}] },
+        data: { on: () => () => {} },
+        keymap: { layer: () => {} },
+        ui: { slot: (claim: { render: () => JSX.Element }) => {
+          render = claim.render
+          return () => {}
+        } },
+      }, async () => {
+        codexReads++
+        return { status: "ready" as const, accounts: [{ label: "Personal", usage: { status: "ready" as const, windows: codexWindows } }] }
+      }, async () => ({ status: "missing" as const }), async () => {
+        openCodeReads++
+        return openCodePending ?? openCodeResult
+      })
+      return render?.()
+    }, { width: 32, height: 9, useMouse: true })
+    try {
+      const clickArrow = async (arrow = "›") => {
+        const column = ui.captureCharFrame().split("\n")[0].indexOf(arrow)
+        assert.ok(column >= 0, "the header has a switch arrow")
+        await ui.mockMouse.click(column, 0)
+      }
+
+      await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      await clickArrow()
+      const codexFrame = await ui.waitForFrame((frame) => frame.includes("70% left"))
+      const codexLines = codexFrame.split("\n")
+      await t.test("keeps the Codex 5h and weekly rendering unchanged and blue", () => {
+        assert.match(codexFrame, /^Reset\s+2h 14m · 3d 5h/m)
+        assert.match(codexFrame, /^→ Next\s+16:30\s+· Sun 19:16/m)
+        const reset = codexLines.findIndex((line) => line.startsWith("Reset"))
+        const next = codexLines.findIndex((line) => line.startsWith("→ Next"))
+        assert.equal(codexLines[next].indexOf("16:30"), codexLines[reset].indexOf("2h 14m"))
+        assert.equal(codexLines[next].indexOf("·"), codexLines[reset].indexOf("·"))
+        const hourly = ui.captureSpans().lines[codexLines.findIndex((line) => line.startsWith("5 Hours"))]
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [0, 0, 255])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [0, 0, 255])
+        assert.equal(codexReads, 1)
+        assert.equal(openCodeReads, 0)
+      })
+
+      await clickArrow()
+      const checking = await ui.waitForFrame((frame) => frame.includes("Checking quota…"))
+      assert.match(checking.split("\n")[0], /^‹ OpenCode Usage ›/)
+      assert.equal(openCodeReads, 1)
+      assert.equal(codexReads, 1)
+      resolveOpenCode({ status: "ready", windows: openCodeWindows })
+      openCodePending = undefined
+      const openCodeFrame = await ui.waitForFrame((frame) => frame.includes("82% left"))
+      const lines = openCodeFrame.split("\n")
+      await t.test("shows the OpenCode meters in gray with one-line Reset and Next rows", () => {
+        assert.match(lines[0], /^‹ OpenCode Usage › \d+\.\d+\.\d+\s*$/)
+        assert.match(openCodeFrame, /^5 Hours\s+▪▪▪▪▪▪▪▪▫▫\s+82% left/m)
+        assert.match(openCodeFrame, /^Weekly\s+▪▪▪▪▪▪▫▫▫▫\s+61% left/m)
+        assert.match(openCodeFrame, /^Monthly\s+▪▪▪▫▫▫▫▫▫▫\s+33% left/m)
+        const resetLines = lines.filter((line) => line.startsWith("Reset"))
+        const nextLines = lines.filter((line) => line.startsWith("→ Next"))
+        assert.equal(resetLines.length, 1)
+        assert.equal(nextLines.length, 1)
+        assert.match(resetLines[0], /^Reset\s+3h 12m · 2d 4h · 28d 22h\s*$/)
+        assert.match(nextLines[0], /^→ Next\s+17:28 · Sat · 01 Jan\s*$/)
+        assert.doesNotMatch(nextLines[0], /01 Jan \d{2}:\d{2}|30d ·/)
+        const hourly = ui.captureSpans().lines[lines.findIndex((line) => line.startsWith("5 Hours"))]
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("▪"))?.fg.toInts().slice(0, 3), [153, 153, 153])
+        assert.deepEqual(hourly.spans.find((span) => span.text.includes("% left"))?.fg.toInts().slice(0, 3), [153, 153, 153])
+      })
+
+      await clickArrow()
+      await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      const statuses: Array<[OpenCodeResult, string]> = [
+        [{ status: "missing" }, "No OpenCode credentials"],
+        [{ status: "reconnect" }, "Reconnect OpenCode"],
+        [{ status: "forbidden" }, "No OpenCode Go plan"],
+        [{ status: "unavailable" }, "Quota unavailable"],
+      ]
+      for (const [result, text] of statuses) {
+        openCodeResult = result
+        const beforeCodex: number = codexReads
+        const beforeOpenCode: number = openCodeReads
+        t.mock.timers.setTime(Date.now() + 60_001)
+        await clickArrow()
+        await ui.waitForFrame((frame) => frame.includes("70% left"))
+        assert.equal(codexReads, beforeCodex + 1)
+        assert.equal(openCodeReads, beforeOpenCode)
+        await clickArrow()
+        const frame = await ui.waitForFrame((candidate) => candidate.includes(text))
+        assert.match(frame.split("\n")[0], /^‹ OpenCode Usage ›/)
+        assert.equal(openCodeReads, beforeOpenCode + 1)
+        assert.equal(codexReads, beforeCodex + 1)
+        await clickArrow()
+        await ui.waitForFrame((frame) => frame.includes("$9.98"))
+      }
+
+      await t.test("keeps the Codex monthly-only rendering unchanged", async () => {
+        codexWindows = [{ label: "30 Days", remainingPercent: 99, resetsAt: Date.parse("2026-12-30T22:30:00Z") / 1000 }]
+        t.mock.timers.setTime(Date.now() + 60_001)
+        await clickArrow()
+        const monthly = await ui.waitForFrame((frame) => frame.includes("99% left"))
+        assert.match(monthly, /^30 Days\s+▪▪▪▪▪▪▪▪▪▪\s+99% left/m)
+        assert.match(monthly, /^Reset\s+27d 3h\s*$/m)
+        assert.match(monthly, /^→ Next\s+30 Dec 17:30\s*$/m)
+        assert.doesNotMatch(monthly, /30d ·/)
+      })
+    } finally {
+      cleanup?.()
+      cleanup = undefined
+      await ui.dispose()
+    }
+  } finally {
+    cleanup?.()
     globalThis.fetch = originalFetch
   }
 })
