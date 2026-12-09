@@ -9,12 +9,6 @@
 <h1 align="center">OpenCode DeepSeek Usage</h1>
 
 <p align="center">
-  <a href="docs/es/deepseek-setup.md">DEEPSEEK</a> ·
-  <a href="docs/es/codex-quota-setup.md">CODEX</a> ·
-  <a href="docs/es/opencode-usage-setup.md">OPENCODE</a>
-</p>
-
-<p align="center">
   Un plugin TUI para OpenCode 2.x que mantiene tu consumo en la barra lateral: saldo y ventanas de facturación de DeepSeek, cuota opcional de cuentas ChatGPT/Codex y tu cuota de OpenCode Go.
 </p>
 
@@ -36,11 +30,15 @@
 
 ## Instalación rápida
 
+> [!WARNING]
+> Requiere OpenCode 2.x. OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.
+
 ```bash
 opencode plugin add opencode-deepseek-balance
 ```
 
-Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `/reload` si la barra lateral no aparece.
+> [!TIP]
+> Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `/reload` si la barra lateral no aparece. Para configurar DeepSeek, Codex y OpenCode Go, consulta la [guía de instalación](docs/es/instalacion.md).
 
 ## Funciones
 
@@ -50,7 +48,3 @@ Inicia sesión en DeepSeek desde OpenCode o define `DEEPSEEK_API_KEY`. Ejecuta `
 - Una vista `OpenCode Usage` al final del ciclo con las ventanas de 5 horas, semanal y mensual de OpenCode Go (medidores en el color primario del tema atenuado y una sola fila combinada de Reset y `→ Next`).
 - Actualización automática, timeout, cancelación y reintentos con backoff.
 - Haz clic en las flechas o presiona **Alt+U** para alternar las vistas. Es solo visual: no cambia la cuenta ni el modelo activos.
-
-## Compatibilidad
-
-Requiere OpenCode 2.x. OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.
