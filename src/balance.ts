@@ -68,6 +68,7 @@ type AuthCache = {
   key?: string
 }
 
+const MAX_RESPONSE_BYTES = 256 * 1024
 const authCache = new Map<string, AuthCache>()
 
 export function authFilePaths(): string[] {
@@ -320,14 +321,32 @@ export async function fetchBalance(key: string, options: FetchBalanceOptions = {
         Accept: "application/json",
       },
       signal: controller.signal,
+      redirect: "error",
     })
     if (!response.ok) throw httpError(response.status, response.headers.get("retry-after"))
 
+    const contentLength = Number(response.headers.get("content-length"))
+    if (Number.isFinite(contentLength) && contentLength > MAX_RESPONSE_BYTES) {
+      throw new BalanceError("invalid-response", "DeepSeek returned an unexpected balance response")
+    }
+
     let body: unknown
-    try {
-      body = await response.json()
-    } catch (cause) {
-      throw new BalanceError("invalid-response", "DeepSeek returned invalid JSON", { cause })
+    if (typeof response.text === "function") {
+      const text = await response.text()
+      if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
+        throw new BalanceError("invalid-response", "DeepSeek returned an unexpected balance response")
+      }
+      try {
+        body = JSON.parse(text)
+      } catch (cause) {
+        throw new BalanceError("invalid-response", "DeepSeek returned invalid JSON", { cause })
+      }
+    } else {
+      try {
+        body = await response.json()
+      } catch (cause) {
+        throw new BalanceError("invalid-response", "DeepSeek returned invalid JSON", { cause })
+      }
     }
     const balance = parseBalance(body)
     if (!balance) throw new BalanceError("invalid-response", "DeepSeek returned an unexpected balance response")
