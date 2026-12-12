@@ -31,17 +31,19 @@
     "dist",
     "src",
     "assets",
+    "docs",
     "README.md",
     "README.es.md",
     "FUTURES.md",
     "FUTURES.es.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "publishConfig": {
     "access": "public"
   },
   "engines": {
-    "opencode": ">=2.2.5"
+    "opencode": ">=2.5.1"
   },
   "scripts": {
     "build": "babel src --out-dir dist --extensions \".ts,.tsx\" --source-maps",
@@ -52,9 +54,9 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "peerDependencies": {
-    "@opencode/plugin": ">=2.2.5 <3",
-    "@opentui/core": ">=0.8.0 <0.9",
-    "@opentui/solid": ">=0.8.0 <0.9",
+    "@opencode/plugin": ">=2.5.1 <3",
+    "@opentui/core": ">=0.9.17 <0.10",
+    "@opentui/solid": ">=0.9.17 <0.10",
     "solid-js": ">=1.9.12 <2"
   },
   "peerDependenciesMeta": {
@@ -75,13 +77,13 @@
     "@babel/cli": "^7.28.0",
     "@babel/core": "^7.28.0",
     "@babel/preset-typescript": "^7.27.1",
-    "@opencode/plugin": "^2.2.5",
-    "@opencode/theme": "2.2.5",
-    "@opentui/core": "^0.8.1",
-    "@opentui/solid": "^0.8.1",
-    "@types/node": "^24.0.0",
-    "babel-preset-solid": "1.9.12",
-    "solid-js": "^1.9.18",
+    "@opencode/plugin": "^2.5.1",
+    "@opencode/theme": "^2.5.1",
+    "@opentui/core": "^0.9.17",
+    "@opentui/solid": "^0.9.17",
+    "@types/node": "^26.6.12",
+    "babel-preset-solid": "^1.9.19",
+    "solid-js": "^1.9.20",
     "typescript": "^5.8.2"
   }
 }

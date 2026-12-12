@@ -259,6 +259,43 @@ if (process.argv.includes("--include-sensitive") && fs.existsSync("legacy-cli"))
   }
 })
 
+test("an explicit CLI path bypasses PATH lookup and fails closed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-explicit-"))
+  const script = join(dir, "explicit-cli.js")
+  const marker = join(dir, "invocation.json")
+  try {
+    await writeFile(script, `const fs = require("node:fs");
+fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({ args: process.argv.slice(2) }));
+process.stdout.write(JSON.stringify({ command: process.argv[2], accounts: [] }));
+`)
+    if (process.platform !== "win32") {
+      await writeFile(join(dir, "oc-codex-multi-auth"), "#!/bin/sh\nprintf '%s\\n' '{\"command\":\"limits\",\"accounts\":[]}'\n", { mode: 0o700 })
+    }
+    const child = spawn(process.execPath, ["--input-type=module", "-e", `
+      import assert from "node:assert/strict";
+      import { readFileSync } from "node:fs";
+      import { readCodexUsage } from ${JSON.stringify(new URL("../dist/codex.js", import.meta.url).href)};
+      process.env.OC_CODEX_MULTI_AUTH_PATH = ${JSON.stringify(script)};
+      assert.deepEqual(await readCodexUsage(), { status: "login" });
+      assert.deepEqual(JSON.parse(readFileSync(${JSON.stringify(marker)}, "utf8")), {
+        args: ["limits", "--json"],
+      });
+      process.env.PATH = process.cwd();
+      process.env.OC_CODEX_MULTI_AUTH_PATH = ${JSON.stringify(join(dir, "missing-cli.js"))};
+      assert.deepEqual(await readCodexUsage(), { status: "missing" });
+    `], {
+      cwd: dir,
+      env: { HOME: dir, PATH: "" },
+      stdio: ["ignore", "ignore", "pipe"],
+    })
+    let stderr = ""
+    child.stderr.on("data", (chunk) => { stderr += chunk })
+    assert.deepEqual(await once(child, "close"), [0, null], stderr)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test("the quota launcher preserves POSIX executable lookup on absolute paths", { skip: process.platform === "win32" }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "codex-path-"))
   const name = "oc-codex-multi-auth"

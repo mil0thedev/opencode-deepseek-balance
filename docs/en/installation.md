@@ -1,6 +1,6 @@
 # Installation
 
-Install the plugin once, then set up only the providers you use. Every provider is optional except DeepSeek, which is the default view.
+Install the plugin once with OpenCode 2.5.1 or later, then set up only the providers you use. Every provider is optional except DeepSeek, which is the default view.
 
 ```bash
 opencode plugin add opencode-deepseek-balance

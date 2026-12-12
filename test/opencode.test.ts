@@ -66,17 +66,18 @@ test("parseOpenCodeUsage skips malformed windows and rejects malformed top-level
 })
 
 test("fetchOpenCodeUsage sends the bearer token only to the OpenCode usage endpoint", async () => {
-  const calls: Array<{ url: string; authorization?: string }> = []
+  const calls: Array<{ url: string; authorization?: string; redirect?: string }> = []
   const windows = await fetchOpenCodeUsage(TOKEN, {
     fetchImpl: async (url, init) => {
       const headers = init?.headers as Record<string, string> | undefined
-      calls.push({ url: String(url), authorization: headers?.Authorization })
+      calls.push({ url: String(url), authorization: headers?.Authorization, redirect: init?.redirect })
       return Response.json(usageBody)
     },
   })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, "https://opencode.ai/inference/go/v1/usage")
   assert.equal(calls[0].authorization, `Bearer ${TOKEN}`)
+  assert.equal(calls[0].redirect, "error")
   assert.deepEqual(windows.map((window) => window.label), ["5h", "Weekly", "Monthly"])
 })
 
@@ -122,6 +123,10 @@ test("fetchOpenCodeUsage times out, distinguishes caller abort and rejects malfo
   )
   await assert.rejects(
     fetchOpenCodeUsage(TOKEN, { fetchImpl: async () => new Response("x".repeat(1_100_000), { status: 200 }) }),
+    (error: unknown) => error instanceof OpenCodeError && error.kind === "invalid-response",
+  )
+  await assert.rejects(
+    fetchOpenCodeUsage(TOKEN, { fetchImpl: async () => new Response("🙂".repeat(300_000), { status: 200 }) }),
     (error: unknown) => error instanceof OpenCodeError && error.kind === "invalid-response",
   )
   await assert.rejects(

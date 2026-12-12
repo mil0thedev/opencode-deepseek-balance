@@ -30,7 +30,7 @@
 ## Install
 
 > [!WARNING]
-> Requires OpenCode 2.x. OpenCode 1.x is not supported; use `opencode-deepseek-balance@0.3.0` for the last 1.x-compatible release.
+> Requires OpenCode 2.5.1 or later. OpenCode 1.x is not supported; use `opencode-deepseek-balance@0.3.0` for the last 1.x-compatible release.
 
 ```bash
 opencode plugin add opencode-deepseek-balance
