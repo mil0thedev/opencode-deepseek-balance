@@ -296,6 +296,33 @@ process.stdout.write(JSON.stringify({ command: process.argv[2], accounts: [] }))
   }
 })
 
+test("an explicit Windows shim path is reported as a missing CLI", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-explicit-shim-"))
+  try {
+    const shims = [join(dir, "oc-codex-multi-auth.cmd"), join(dir, "oc-codex-multi-auth.BAT")]
+    for (const shim of shims) {
+      await writeFile(shim, "#!/bin/sh\nprintf '%s\\n' '{\"command\":\"limits\",\"accounts\":[]}'\n", { mode: 0o700 })
+    }
+    const child = spawn(process.execPath, ["--input-type=module", "-e", `
+      import assert from "node:assert/strict";
+      import { readCodexUsage } from ${JSON.stringify(new URL("../dist/codex.js", import.meta.url).href)};
+      for (const shim of ${JSON.stringify(shims)}) {
+        process.env.OC_CODEX_MULTI_AUTH_PATH = shim;
+        assert.deepEqual(await readCodexUsage(), { status: "missing" }, shim);
+      }
+    `], {
+      cwd: dir,
+      env: { HOME: dir, PATH: "" },
+      stdio: ["ignore", "ignore", "pipe"],
+    })
+    let stderr = ""
+    child.stderr.on("data", (chunk) => { stderr += chunk })
+    assert.deepEqual(await once(child, "close"), [0, null], stderr)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test("the quota launcher preserves POSIX executable lookup on absolute paths", { skip: process.platform === "win32" }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "codex-path-"))
   const name = "oc-codex-multi-auth"

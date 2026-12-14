@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import type { ChildProcessByStdio } from "node:child_process"
 import { createHash } from "node:crypto"
 import { accessSync, constants, statSync } from "node:fs"
-import { delimiter, isAbsolute, join, parse } from "node:path"
+import { delimiter, extname, isAbsolute, join, parse } from "node:path"
 import type { Readable } from "node:stream"
 
 export type CodexWindow = {
@@ -137,7 +137,11 @@ function startCodex(command: CodexCommand, identify = false): LimitsProcess | un
   if (configured) {
     const absolute = isAbsolute(configured) && (!windows || parse(configured).root.length > 1)
     if (!absolute || !isFile(configured)) return
-    if (configured.toLowerCase().endsWith(".js")) return spawn(process.execPath, [configured, ...args], { env, stdio })
+    const extension = extname(configured).toLowerCase()
+    // Windows shims need a shell to run, so they are reported as a missing CLI
+    // instead of failing at spawn time. Point the variable at the JS entrypoint.
+    if (extension === ".cmd" || extension === ".bat") return
+    if (extension === ".js") return spawn(process.execPath, [configured, ...args], { env, stdio })
     if (!isFile(configured, constants.X_OK)) return
     return spawn(configured, args, { env, stdio })
   }

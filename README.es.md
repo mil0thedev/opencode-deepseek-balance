@@ -29,8 +29,11 @@
 
 ## Instalación rápida
 
+> [!IMPORTANT]
+> **A partir de la 0.6.1, este plugin requiere OpenCode 2.5.1 o posterior** (antes era 2.2.5). El mínimo subió para incorporar correcciones de seguridad en las dependencias de OpenCode y OpenTUI. Si usas OpenCode 2.2.5–2.5.0, actualiza OpenCode o quédate en `opencode-deepseek-balance@0.6.0`.
+
 > [!WARNING]
-> Requiere OpenCode 2.5.1 o posterior. OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.
+> OpenCode 1.x no es compatible; `opencode-deepseek-balance@0.3.0` fue la última versión compatible con 1.x.
 
 ```bash
 opencode plugin add opencode-deepseek-balance
