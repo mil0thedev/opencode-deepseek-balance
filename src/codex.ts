@@ -124,13 +124,25 @@ function startCodex(command: CodexCommand, identify = false): LimitsProcess | un
     "CODEX_AUTH_PER_PROJECT_ACCOUNTS", "CODEX_KEYCHAIN",
   ]
   const windows = process.platform === "win32"
-  const dirs = (process.env.PATH ?? "").split(delimiter).filter((path) =>
-    isAbsolute(path) && (!windows || parse(path).root.length > 1))
-  if (!dirs.length) return
-  const env = { ...Object.fromEntries(keys.map((name) => [name, process.env[name]])), PATH: dirs.join(delimiter) }
   const stdio = ["ignore", "pipe", "ignore"] as ["ignore", "pipe", "ignore"]
   const args = [command, "--json"]
   if (identify) args.push("--include-sensitive")
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter((path) =>
+    isAbsolute(path) && (!windows || parse(path).root.length > 1))
+  const env = { ...Object.fromEntries(keys.map((name) => [name, process.env[name]])), PATH: dirs.join(delimiter) }
+
+  // An explicit executable path avoids PATH lookup entirely. It is intentionally
+  // fail-closed: an invalid configured path never falls back to ambient PATH entries.
+  const configured = process.env.OC_CODEX_MULTI_AUTH_PATH?.trim()
+  if (configured) {
+    const absolute = isAbsolute(configured) && (!windows || parse(configured).root.length > 1)
+    if (!absolute || !isFile(configured)) return
+    if (configured.toLowerCase().endsWith(".js")) return spawn(process.execPath, [configured, ...args], { env, stdio })
+    if (!isFile(configured, constants.X_OK)) return
+    return spawn(configured, args, { env, stdio })
+  }
+
+  if (!dirs.length) return
   // Preserve POSIX PATH order and filesystem resolution after filtering out relative entries.
   if (!windows) return spawn("oc-codex-multi-auth", args, { env, stdio })
 

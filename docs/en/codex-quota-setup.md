@@ -13,6 +13,8 @@ oc-codex-multi-auth --help
 
 On Windows, keep both the npm global command shim and Node.js on `PATH`. The widget invokes the package entrypoint without opening a shell.
 
+For stricter control over which executable runs, set `OC_CODEX_MULTI_AUTH_PATH` to an absolute executable path or to the package's JavaScript entrypoint. When this variable is set, the widget uses only that file and never falls back to searching `PATH`; an invalid path is reported as a missing CLI. Windows `.cmd` shims are not executed directly, so prefer the JavaScript entrypoint there.
+
 Global npm installation adds the CLI, but does not add ChatGPT accounts to its pool. If the upstream plugin is not already configured, follow the upstream [getting-started guide](https://github.com/ndycode/oc-codex-multi-auth/blob/main/docs/getting-started.md) to connect accounts and initialize the pool. Avoid running its installer again if you only need the standalone CLI; that installer can also change OpenCode plugin or provider configuration.
 
 Run this command in the same project where OpenCode runs to check the account pool and quota windows:

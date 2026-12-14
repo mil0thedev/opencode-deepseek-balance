@@ -198,8 +198,10 @@ test("resolveApiKey checks multiple auth paths in order", (t) => {
 })
 
 test("fetchBalance parses a successful response", async () => {
-  const fetchImpl: typeof fetch = async () =>
-    new Response(
+  let redirect: string | undefined
+  const fetchImpl: typeof fetch = async (_url, init) => {
+    redirect = init?.redirect
+    return new Response(
       JSON.stringify({
         is_available: true,
         balance_infos: [
@@ -213,8 +215,10 @@ test("fetchBalance parses a successful response", async () => {
       }),
       { status: 200, headers: { "content-type": "application/json" } },
     )
+  }
 
   const balance = await fetchBalance("secret", { fetchImpl, timeoutMs: 100 })
+  assert.equal(redirect, "error")
   assert.equal(balance.isAvailable, true)
   assert.deepEqual(balance.entries[0], {
     currency: "USD",
@@ -280,6 +284,26 @@ test("fetchBalance rejects invalid JSON and unexpected payloads", async () => {
     new Response(JSON.stringify({ is_available: true, balance_infos: [] }), { status: 200 })
   await assert.rejects(
     fetchBalance("secret", { fetchImpl: invalidShape, timeoutMs: 100 }),
+    (error) => {
+      assert.ok(error instanceof BalanceError)
+      assert.equal(error.kind, "invalid-response")
+      return true
+    },
+  )
+
+  const oversized: typeof fetch = async () => new Response("x".repeat(300 * 1024), { status: 200 })
+  await assert.rejects(
+    fetchBalance("secret", { fetchImpl: oversized, timeoutMs: 100 }),
+    (error) => {
+      assert.ok(error instanceof BalanceError)
+      assert.equal(error.kind, "invalid-response")
+      return true
+    },
+  )
+
+  const oversizedUnicode: typeof fetch = async () => new Response("🙂".repeat(90_000), { status: 200 })
+  await assert.rejects(
+    fetchBalance("secret", { fetchImpl: oversizedUnicode, timeoutMs: 100 }),
     (error) => {
       assert.ok(error instanceof BalanceError)
       assert.equal(error.kind, "invalid-response")

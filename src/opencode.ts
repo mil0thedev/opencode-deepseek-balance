@@ -262,6 +262,7 @@ export async function fetchOpenCodeUsage(token: string, options: FetchOpenCodeUs
         Accept: "application/json",
       },
       signal: controller.signal,
+      redirect: "error",
     })
     if (!response.ok) throw httpError(response.status)
 
@@ -273,7 +274,7 @@ export async function fetchOpenCodeUsage(token: string, options: FetchOpenCodeUs
     let body: unknown
     if (typeof response.text === "function") {
       const text = await response.text()
-      if (text.length > MAX_RESPONSE_BYTES) {
+      if (Buffer.byteLength(text, "utf8") > MAX_RESPONSE_BYTES) {
         throw new OpenCodeError("invalid-response", "OpenCode returned an unexpected usage response")
       }
       try {

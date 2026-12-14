@@ -1,6 +1,6 @@
 # Instalación
 
-Instala el plugin una vez y configura solo los proveedores que uses. Todos son opcionales salvo DeepSeek, que es la vista predeterminada.
+Instala el plugin una vez con OpenCode 2.5.1 o posterior y configura solo los proveedores que uses. Todos son opcionales salvo DeepSeek, que es la vista predeterminada.
 
 ```bash
 opencode plugin add opencode-deepseek-balance
