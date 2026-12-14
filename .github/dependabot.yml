@@ -16,6 +16,13 @@ updates:
         patterns:
           - "@babel/*"
           - "babel-*"
+    ignore:
+      # babel-preset-solid 1.9.x only supports @babel/core ^7.
+      - dependency-name: "@babel/*"
+        update-types: ["version-update:semver-major"]
+      # @opentui/solid 0.9.x requires Solid 1.x (peer range solid-js >=1.9.12 <2).
+      - dependency-name: "solid-js"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
