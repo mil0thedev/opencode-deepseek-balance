@@ -75,9 +75,9 @@
     }
   },
   "devDependencies": {
-    "@babel/cli": "^7.28.0",
-    "@babel/core": "^7.28.0",
-    "@babel/preset-typescript": "^7.27.1",
+    "@babel/cli": "^8.1.7",
+    "@babel/core": "^8.1.7",
+    "@babel/preset-typescript": "^8.1.5",
     "@opencode/plugin": "^2.5.1",
     "@opencode/theme": "^2.5.1",
     "@opentui/core": "^0.9.17",
